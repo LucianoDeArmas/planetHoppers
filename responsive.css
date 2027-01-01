@@ -1,0 +1,1048 @@
+/* Flight instruments */
+#travel {
+  background: linear-gradient(180deg, #030d254f, transparent 24%, transparent 62%, #020b205c);
+}
+.voyage {
+  position: absolute;
+  inset: var(--gutter);
+  text-shadow: 0 2px 5px #04123170;
+}
+.voyage-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.voyage-name > .icon {
+  font-size: 27px;
+  color: #ffad54;
+  filter: drop-shadow(0 2px 5px #0003);
+}
+.voyage h2 {
+  font-size: clamp(27px, 3vw, 43px);
+  margin-top: 4px;
+}
+.voyage small {
+  font-size: 13px;
+  letter-spacing: 1.7px;
+  text-transform: uppercase;
+  font-weight: 800;
+}
+.voyage-data {
+  position: absolute;
+  bottom: 24px;
+  left: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.voyage-line {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: 5px;
+  background: #fff3;
+  overflow: hidden;
+  border-radius: 5px;
+}
+.voyage-line i {
+  height: 100%;
+  display: block;
+  background: linear-gradient(90deg, #ff8339, #ffca6c);
+  border-radius: 5px;
+}
+.skip {
+  position: absolute;
+  right: 0;
+  top: 0;
+  color: #fff;
+  font-size: 15px;
+}
+.burn-panel {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, 92vw);
+  padding: 17px 20px 20px;
+}
+.burn-panel p {
+  font-size: 15px;
+  color: #cfddf1;
+  margin: 10px 0 14px;
+}
+.range {
+  position: relative;
+  height: 10px;
+  background: linear-gradient(to right, #3479ba 45%, #60eeb3 46% 73.6%, #fa7858 74%);
+  border-radius: 14px;
+  margin-top: 13px;
+}
+#heat-pin {
+  position: absolute;
+  transform: translate(-50%, -6px);
+  height: 22px;
+  width: 6px;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 1px 4px 1px #0e2547;
+}
+#boost {
+  width: 58%;
+  touch-action: none;
+}
+#boost.pressing {
+  transform: translateY(2px);
+  filter: brightness(1.25);
+}
+.burn-controls {
+  display: flex;
+  position: absolute;
+  top: 0;
+  right: 0;
+  gap: 9px;
+}
+@media (max-width: 560px) {
+  .burn-controls {
+    gap: 5px;
+  }
+  .burn-controls .secondary {
+    font-size: 13px;
+    padding: 7px 9px;
+    gap: 4px;
+  }
+  .burn-controls button {
+    width: auto;
+    height: 34px;
+    min-height: 34px;
+  }
+  .burn-controls .square {
+    width: 34px;
+  }
+  .burn .voyage-name > svg {
+    display: none;
+  }
+  .burn .voyage-name h2 {
+    font-size: 20px;
+  }
+}
+@media (max-width: 380px) {
+  .burn .voyage-name h2 {
+    font-size: 17px;
+  }
+  .burn .voyage-name small {
+    font-size: 9px;
+  }
+  .burn-controls .secondary .icon {
+    display: none;
+  }
+}
+#bonus {
+  font-size: 21px;
+  font-weight: 700;
+}
+#boost kbd {
+  font: 700 13px Barlow;
+  border: 1px solid #3d2b265e;
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 1px 6px;
+}
+.still * {
+  animation: none !important;
+  transition: none !important;
+}
+@media (max-width: 1140px) {
+  #surface {
+    --gap: 13px;
+  }
+  body.play #utility {
+    top: 17px;
+    right: 13px;
+  }
+  #topbar {
+    gap: 9px;
+    right: 120px;
+  }
+  .world-button {
+    min-width: 173px;
+    padding-inline: 12px;
+    gap: 10px;
+  }
+  .world-button .icon {
+    display: none;
+  }
+  .resource {
+    min-width: 78px;
+    padding: 0 12px;
+    gap: 7px;
+  }
+  .resource .item {
+    font-size: 21px;
+  }
+  .tool {
+    width: 81px;
+    height: 94px;
+  }
+  .tool b {
+    font-size: 14px;
+  }
+  .tool .thumb {
+    height: 52px;
+    width: 52px;
+  }
+  #camera-tools {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: start;
+    gap: 6px;
+  }
+  .pair {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  #placement {
+    bottom: 132px;
+  }
+  .mission {
+    padding: 13px 24px 14px 13px;
+  }
+}
+@media (max-width: 950px) {
+  .world-button {
+    min-width: 132px;
+    gap: 7px;
+    padding: 9px;
+  }
+  .world-button small {
+    display: none;
+  }
+  .world-button strong {
+    font-size: 18px;
+  }
+  .world-button .globe {
+    width: 26px;
+    height: 26px;
+  }
+  .resource {
+    padding: 0 8px;
+    min-width: 60px;
+    gap: 4px;
+  }
+  .resource b {
+    font-size: 17px;
+  }
+  .resource small {
+    font-size: 11px;
+  }
+  .resource .item {
+    font-size: 17px;
+  }
+  .mission strong {
+    font-size: 17px;
+  }
+  .mission-hint {
+    font-size: 13px;
+  }
+  #objective {
+    max-width: 198px;
+  }
+  .tool {
+    width: 73px;
+    height: 87px;
+  }
+  .tool .thumb {
+    height: 46px;
+    width: 46px;
+  }
+  .toolbelt {
+    gap: 3px;
+  }
+  .map-icon {
+    height: 53px;
+  }
+  .tool kbd {
+    font-size: 10px;
+  }
+  #camera-tools .square,
+  .pair button {
+    width: 36px;
+    height: 36px;
+  }
+  #placement {
+    bottom: 123px;
+  }
+  .burn .voyage-data {
+    top: 74px;
+    bottom: auto;
+    font-size: 15px;
+  }
+}
+@media (max-height: 790px) {
+  #panel.lab {
+    padding: 15px 17px 19px;
+  }
+  #panel.lab > * + * {
+    margin-top: 10px;
+  }
+  .dimension {
+    padding: 3px 0 7px;
+  }
+  .flight-stats {
+    padding: 9px 3px;
+  }
+  .valve input {
+    height: 21px;
+  }
+}
+@media (max-width: 749px), (max-aspect-ratio: 94/100) {
+  #surface {
+    --gap: 12px;
+  }
+  body.play #utility {
+    right: 12px;
+    top: 11px;
+    gap: 5px;
+  }
+  body.play #utility button,
+  .speed {
+    width: 38px;
+    height: 38px;
+    font-size: 14px;
+    border-radius: 11px;
+  }
+  #topbar {
+    top: 11px;
+    display: grid;
+    grid-template: 38px 46px/1fr 38px 80px;
+    right: 12px;
+    gap: 9px 6px;
+  }
+  .world-button {
+    min-width: 0;
+    max-width: max-content;
+    height: 38px;
+    padding: 5px 11px;
+    gap: 9px;
+    border-radius: 11px;
+  }
+  .world-button .icon {
+    display: block;
+    font-size: 11px;
+  }
+  .world-button strong {
+    font-size: 17px;
+  }
+  .world-button .globe {
+    height: 24px;
+    width: 24px;
+  }
+  .world-button small {
+    display: none;
+  }
+  .speed {
+    grid-area: 1/2;
+  }
+  .supplies {
+    grid-area: 2/1/3/-1;
+    width: 100%;
+    margin: 0;
+    height: 46px;
+    border-radius: 11px;
+    justify-content: space-around;
+    padding: 0 1px;
+  }
+  .resource {
+    padding: 0 3px;
+    min-width: 0;
+    gap: 3px;
+    flex: auto;
+    justify-content: center;
+  }
+  .resource .item {
+    font-size: 16px;
+  }
+  .resource b {
+    font-size: 15px;
+  }
+  .resource small {
+    font-size: 10px;
+    margin-bottom: 2px;
+    max-width: 56px;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  .resource + .resource:before {
+    height: 23px;
+  }
+  #objective {
+    top: 114px;
+    max-width: min(280px, 74vw);
+  }
+  .mission {
+    padding: 9px 21px 10px 11px;
+    gap: 3px;
+    border-radius: 10px;
+  }
+  .mission .eyebrow {
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+  .mission .eyebrow .icon {
+    display: none;
+  }
+  .mission strong {
+    font-size: 16px;
+  }
+  .mission-hint {
+    font-size: 13px;
+    line-height: 1.13;
+  }
+  #tools {
+    bottom: max(9px, env(safe-area-inset-bottom));
+    width: min(98%, 545px);
+  }
+  .toolbelt {
+    padding: 4px;
+    gap: 2px;
+    border-radius: 14px;
+  }
+  .tool {
+    width: 16.4%;
+    min-width: 0;
+    flex: 1;
+    height: 80px;
+    background: #1b3553;
+    border-radius: 9px;
+    font-size: 13px;
+    justify-content: flex-start;
+    padding: 3px 0;
+  }
+  .tool b {
+    line-height: 1.1;
+    font-size: clamp(11px, 2.84vw, 14px);
+  }
+  .tool .thumb {
+    width: 42px;
+    height: 42px;
+  }
+  .tool .amount {
+    font-size: 12px;
+  }
+  .tool .item {
+    font-size: 11px;
+  }
+  .map-icon {
+    height: 42px;
+    width: 45px;
+  }
+  .map-icon .globe {
+    width: 29px;
+    height: 29px;
+  }
+  .tool kbd,
+  .toolbelt .split {
+    display: none;
+  }
+  .tool.suggest:after {
+    top: 4px;
+    right: 4px;
+    height: 5px;
+    width: 5px;
+  }
+  .rocket-tool {
+    background: linear-gradient(#894f32, #5e352a);
+  }
+  #camera-tools {
+    bottom: 115px;
+    right: 11px;
+    display: flex;
+    gap: 7px;
+    align-items: center;
+  }
+  #camera-tools .square {
+    width: 37px;
+    height: 37px;
+  }
+  .pair {
+    display: none;
+  }
+  #placement {
+    bottom: 111px;
+    max-width: calc(100% - 20px);
+  }
+  .place-info {
+    padding: 6px 7px 6px 11px;
+    gap: 5px;
+    white-space: normal;
+    text-align: left;
+    font-size: 13px;
+    width: max-content;
+    max-width: 90vw;
+    line-height: 1.1;
+  }
+  .place-info > span:first-child {
+    display: none;
+  }
+  .place-info .btn-close {
+    margin-left: 5px;
+  }
+  #placement:not(:empty) ~ #panel {
+    pointer-events: auto;
+  }
+  #surface:has(#placement:not(:empty)) #camera-tools {
+    display: none;
+  }
+  .map-label {
+    font-size: 12px;
+    padding: 5px 7px;
+    gap: 4px;
+  }
+  .map-label .item {
+    font-size: 13px;
+  }
+  #panel,
+  #panel.lab {
+    top: auto;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(96%, 500px);
+    padding: 14px;
+    max-height: calc(100% - 124px);
+    border-radius: 16px;
+  }
+  #panel.lab {
+    max-height: 58%;
+    padding: 12px 14px 18px;
+  }
+  .lab-open #topbar {
+    display: none;
+  }
+  .lab-open #utility {
+    display: none;
+  }
+  #panel > header,
+  #panel.lab > header {
+    position: sticky;
+    z-index: 4;
+    top: -14px;
+    background: #172e4b;
+    margin: -12px -13px 0;
+    padding: 9px 13px;
+    border-bottom: 1px solid #afceff18;
+  }
+  #panel h2 {
+    font-size: 21px;
+  }
+  #panel header > .thumb {
+    width: 40px;
+    height: 40px;
+  }
+  #panel.lab > * + *,
+  #panel > * + * {
+    margin-top: 10px;
+  }
+  #panel.lab > * + * {
+    margin-top: 8px;
+  }
+  #panel.lab .plan-row {
+    padding-top: 4px;
+  }
+  #panel.lab .dimension {
+    padding: 0 0 5px;
+  }
+  .destination {
+    padding: 6px 12px;
+  }
+  .destination b {
+    font-size: 15px;
+  }
+  .tabs button {
+    height: 31px;
+    font-size: 15px;
+  }
+  .dimension {
+    padding: 1px 0 6px;
+  }
+  .dimension b {
+    font-size: 16px;
+  }
+  .dimension small,
+  .spec-line {
+    font-size: 13px;
+  }
+  .step button {
+    width: 35px;
+    height: 35px;
+  }
+  .flight-stats {
+    padding: 7px 1px;
+  }
+  .flight-stats b {
+    font-size: 18px;
+  }
+  .flight-stats small,
+  .flight-stats em {
+    font-size: 12px;
+  }
+  .flight-stats > div {
+    gap: 1px;
+  }
+  #flight-hint {
+    font-size: 14px;
+  }
+  .flight-buttons button {
+    min-height: 40px;
+    height: 41px;
+    font-size: 15px;
+  }
+  .flight-buttons .primary {
+    font-size: 16px;
+  }
+  .valve input {
+    height: 24px;
+  }
+  #toast {
+    top: auto;
+    bottom: 180px;
+    white-space: normal;
+    max-width: 85%;
+    width: max-content;
+    font-size: 14px;
+  }
+  .show-panel #toast {
+    top: 114px;
+    bottom: auto;
+  }
+  .lab-open #toast {
+    top: 16px;
+    bottom: auto;
+  }
+  #overlay {
+    padding: 11px;
+  }
+  .dialog {
+    padding: 17px;
+  }
+  .dialog h2 {
+    font-size: 23px;
+  }
+  .dialog p {
+    font-size: 15px;
+  }
+  .chapter .thumb {
+    width: 36px;
+    height: 36px;
+  }
+  .chapter {
+    gap: 10px;
+  }
+  .chapter strong {
+    font-size: 16px;
+  }
+  .chapter p {
+    font-size: 14px;
+  }
+  .voyage-name {
+    gap: 8px;
+  }
+  .voyage-name > .icon {
+    font-size: 18px;
+  }
+  .voyage-name small {
+    font-size: 10px;
+  }
+  .voyage h2 {
+    font-size: 23px;
+  }
+  .skip {
+    font-size: 14px;
+    padding: 8px 10px;
+    min-height: 34px;
+  }
+  .voyage-data,
+  .burn .voyage-data {
+    top: 64px;
+    bottom: auto;
+    font-size: 14px;
+  }
+  .burn-panel {
+    padding: 13px 16px 16px;
+    bottom: 17px;
+  }
+  .burn-panel p {
+    font-size: 14px;
+  }
+  #boost kbd {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .resource .item {
+    font-size: 13px;
+  }
+  .resource small {
+    max-width: 43px;
+  }
+  .resource b {
+    font-size: 14px;
+  }
+  .tool b {
+    font-size: 10px;
+  }
+  .tool .thumb {
+    width: 37px;
+    height: 37px;
+  }
+  .tool {
+    height: 73px;
+  }
+  #panel .step button {
+    width: 31px;
+    height: 31px;
+  }
+  .step strong {
+    width: 25px;
+  }
+  .halves button {
+    font-size: 13px;
+    gap: 4px;
+  }
+  #panel .spec-line {
+    font-size: 12px;
+  }
+  .link {
+    font-size: 13px;
+  }
+}
+@media (max-height: 590px) and (min-aspect-ratio: 94/100) {
+  #surface {
+    --gap: 9px;
+  }
+  #topbar {
+    display: flex;
+    left: 9px;
+    right: 96px;
+    top: 9px;
+    gap: 6px;
+  }
+  .world-button {
+    height: 37px;
+    padding: 5px 9px;
+    min-width: 122px;
+    gap: 7px;
+  }
+  .world-button strong {
+    font-size: 16px;
+  }
+  .world-button small,
+  .world-button .icon,
+  .tool kbd,
+  .resource small {
+    display: none;
+  }
+  .world-button .globe {
+    height: 24px;
+    width: 24px;
+  }
+  .supplies {
+    height: 37px;
+    width: auto;
+    flex: auto;
+    max-width: 460px;
+  }
+  .resource {
+    gap: 4px;
+    min-width: 0;
+    flex: 1;
+    justify-content: center;
+    padding: 0 5px;
+  }
+  .resource .item {
+    font-size: 16px;
+  }
+  .resource b {
+    font-size: 14px;
+  }
+  body.play #utility {
+    top: 9px;
+    right: 9px;
+    gap: 6px;
+  }
+  body.play #utility button,
+  .speed {
+    width: 37px;
+    height: 37px;
+    font-size: 14px;
+  }
+  #objective {
+    top: 54px;
+    max-width: 164px;
+  }
+  .mission {
+    padding: 8px 20px 9px 10px;
+    gap: 4px;
+  }
+  .mission .eyebrow {
+    display: none;
+  }
+  .mission strong {
+    font-size: 15px;
+  }
+  .mission-hint {
+    font-size: 12px;
+  }
+  #tools {
+    bottom: 7px;
+    width: auto;
+  }
+  .toolbelt {
+    padding: 4px;
+    gap: 3px;
+    border-radius: 14px;
+  }
+  .tool {
+    height: 68px;
+    width: 64px;
+    padding: 0;
+    justify-content: center;
+  }
+  .tool .thumb,
+  .map-icon {
+    height: 36px;
+    width: 36px;
+  }
+  .map-icon .globe {
+    width: 26px;
+    height: 26px;
+  }
+  .tool b {
+    font-size: 12px;
+  }
+  .tool .amount {
+    font-size: 11px;
+  }
+  #camera-tools {
+    right: 9px;
+    bottom: 10px;
+    display: flex;
+    gap: 6px;
+  }
+  #camera-tools .square {
+    width: 34px;
+    height: 34px;
+  }
+  .pair {
+    display: none;
+  }
+  #placement {
+    bottom: 90px;
+    font-size: 12px;
+  }
+  .place-info {
+    padding: 4px 6px 4px 10px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .place-info > span:first-child {
+    display: none;
+  }
+  .map-label {
+    font-size: 12px;
+    padding: 4px 7px;
+  }
+  #panel,
+  #panel.lab {
+    left: auto;
+    right: 9px;
+    top: 54px;
+    bottom: auto;
+    transform: none;
+    max-height: calc(100% - 63px);
+    width: min(338px, 48vw);
+    padding: 14px;
+  }
+  #panel header {
+    position: static !important;
+    background: transparent !important;
+    border: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  #panel h2 {
+    font-size: 21px;
+  }
+  #panel .step button {
+    width: 31px;
+    height: 31px;
+  }
+  .dimension small,
+  .spec-line {
+    font-size: 12px;
+  }
+  .step strong {
+    width: 22px;
+  }
+  #toast {
+    top: 53px;
+    font-size: 13px;
+    bottom: auto;
+  }
+  .burn-panel {
+    left: auto;
+    right: 0;
+    transform: none;
+    bottom: 18px;
+    width: 300px;
+    padding: 12px 16px 16px;
+  }
+  .burn-panel p {
+    font-size: 13px;
+  }
+  .voyage h2 {
+    font-size: 23px;
+  }
+  .voyage-name > .icon {
+    font-size: 20px;
+  }
+}
+@media (max-height: 480px) and (min-aspect-ratio: 94/100) {
+  .mission .mission-hint {
+    display: none;
+  }
+  .mission {
+    padding: 8px 24px 8px 12px;
+  }
+  .lab-open #topbar {
+    display: none;
+  }
+  body.lab-open #utility {
+    display: flex;
+    left: 9px;
+    right: auto;
+  }
+  #panel.lab {
+    top: 7px;
+    max-height: calc(100% - 14px);
+    width: min(360px, 49vw);
+    padding: 10px 12px 14px;
+  }
+  #panel.lab > * + * {
+    margin-top: 7px;
+  }
+  #panel.lab > header .icon {
+    font-size: 16px;
+  }
+  #panel.lab h2 {
+    font-size: 19px;
+  }
+  #panel.lab .btn-close {
+    width: 28px;
+    height: 28px;
+  }
+  #panel.lab .destination {
+    height: 36px;
+    gap: 9px;
+    padding: 4px 9px;
+  }
+  #panel.lab .destination small {
+    display: none;
+  }
+  #panel.lab .destination .globe {
+    width: 20px;
+    height: 20px;
+  }
+  #panel.lab .destination b {
+    font-size: 15px;
+  }
+  #panel.lab .destination span:last-of-type {
+    font-size: 13px;
+  }
+  #panel.lab .tabs button {
+    height: 27px;
+    font-size: 14px;
+  }
+  #panel.lab .dimension {
+    padding-block: 2px;
+  }
+  #panel.lab .dimension b {
+    font-size: 15px;
+  }
+  #panel.lab .step button {
+    width: 30px;
+    height: 30px;
+  }
+  #panel.lab .flight-buttons button {
+    min-height: 36px;
+    height: 37px;
+    font-size: 14px;
+    gap: 4px;
+  }
+  #panel.lab #flight-hint {
+    font-size: 13px;
+  }
+  #panel.lab .link {
+    font-size: 12px;
+  }
+  #panel.lab .spec-line {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  #panel.lab .lab-footer {
+    padding: 5px 12px 10px;
+  }
+  .tool .thumb {
+    height: 32px;
+    width: 32px;
+  }
+  .map-icon {
+    height: 32px;
+  }
+  .tool {
+    height: 64px;
+  }
+  #placement {
+    bottom: 86px;
+  }
+  .voyage-name small {
+    font-size: 10px;
+  }
+}
+@media (max-width: 625px) and (min-aspect-ratio: 94/100) {
+  #camera-tools {
+    flex-direction: column;
+  }
+  #topbar {
+    gap: 4px;
+  }
+  .world-button {
+    min-width: 94px;
+  }
+  .world-button strong {
+    font-size: 14px;
+  }
+  .tool {
+    width: 59px;
+  }
+  .tool b {
+    font-size: 11px;
+  }
+  .resource {
+    gap: 2px;
+    padding: 0 4px;
+  }
+  .resource .item {
+    font-size: 13px;
+  }
+  .resource b {
+    font-size: 12px;
+  }
+  .voyage-name small {
+    letter-spacing: 0.8px;
+  }
+  .voyage-name h2 {
+    font-size: 20px;
+  }
+}

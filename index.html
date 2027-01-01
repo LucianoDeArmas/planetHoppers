@@ -1,15 +1,107 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Planet Hoppers</title>
-<link rel="stylesheet" href="style.css">
-</head>
-<body>
-<main>
-  <h1>Planet Hoppers</h1>
-  <p>Coming soon.</p>
-</main>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#091426" />
+    <meta
+      name="description"
+      content="Start in orbit, build automated factories, mix propellants and fly your own rocket across five worlds."
+    />
+    <title>Planet Hoppers</title>
+    <link rel="icon" type="image/svg+xml" href="assets/badge.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="hud.css" />
+    <link rel="stylesheet" href="responsive.css" />
+  </head>
+  <body>
+    <canvas id="view" aria-label="3D view of Haven Station and Verdant"></canvas>
+    <div id="shade"></div>
+    <div id="app">
+      <section id="menu" aria-label="Planet Hoppers">
+        <div class="location">
+          <div class="base-symbol" data-icon="station"></div>
+          <div>
+            <strong>Haven Station</strong><span><i class="online"></i>Verdant orbit</span>
+          </div>
+        </div>
+        <div id="title-block">
+          <h1 aria-label="Planet Hoppers">
+            <span class="planet">Planet</span>
+            <span class="hoppers">Hoppers</span>
+            <svg class="comet" viewBox="0 0 265 124" aria-hidden="true">
+              <path
+                fill="#ffa237"
+                d="M5 117Q122 36 211 40Q245 42 224 68Q195 93 117 104Q209 80 209 58Q207 35 5 117"
+              />
+              <path fill="#fff" d="M199 30Q223 27 237 7L253 3L253 21L233 55L213 61L214 47L196 49Z" />
+              <path fill="#0a1832" d="M224 37a8 8 0 1 1 13-10a8 8 0 1 1-13 10" />
+              <path fill="#def5ff" d="m151 13 3.7 11L166 28l-11.3 3.5L151 43l-3.8-11.5L136 28l11.2-4Z" />
+            </svg>
+          </h1>
+          <p class="brief">Build a factory. Mix your fuel.<br />Launch to new worlds.</p>
+          <div class="menu-actions">
+            <button id="start" class="primary large" data-action="start">
+              <i data-icon="rocket"></i><span>Start game</span><i data-icon="fast"></i>
+            </button>
+            <button class="secondary large" data-action="help"><i data-icon="book"></i>Flight manual</button>
+          </div>
+        </div>
+        <div id="planet-tag">
+          <i></i>
+          <div><small>Drop zone</small><strong>Verdant</strong></div>
+        </div>
+      </section>
+      <section id="surface" hidden aria-label="Factory">
+        <div id="labels"></div>
+        <div id="topbar"></div>
+        <div id="objective"></div>
+        <div id="tools"></div>
+        <div id="camera-tools"></div>
+        <div id="placement"></div>
+        <aside id="panel" hidden></aside>
+      </section>
+      <section id="travel" hidden></section>
+      <nav id="utility" aria-label="Game controls">
+        <button
+          class="square"
+          id="sound"
+          data-action="sound"
+          title="Toggle sound (M)"
+          aria-label="Toggle sound"
+        >
+          <i data-icon="sound"></i>
+        </button>
+        <button
+          class="square"
+          id="settings"
+          data-action="settings"
+          title="Settings (Esc)"
+          aria-label="Settings"
+        >
+          <i data-icon="gear"></i>
+        </button>
+      </nav>
+      <div id="toast" role="status"></div>
+      <div id="overlay" hidden></div>
+      <div id="error" hidden></div>
+    </div>
+    <noscript>Planet Hoppers needs JavaScript and WebGL to run.</noscript>
+    <script src="lib/three.min.js"></script>
+    <script src="js/sim.js"></script>
+    <script src="js/art.js"></script>
+    <script src="js/pilot.js"></script>
+    <script src="js/cosmos.js"></script>
+    <script src="js/orbit.js"></script>
+    <script src="js/vehicles.js"></script>
+    <script src="js/factory.js"></script>
+    <script src="js/landscape.js"></script>
+    <script src="js/surface.js"></script>
+    <script src="js/icons.js"></script>
+    <script src="js/hangar.js"></script>
+    <script src="js/hud.js"></script>
+    <script src="js/travel.js"></script>
+    <script src="js/sound.js"></script>
+    <script src="js/game.js"></script>
+  </body>
 </html>

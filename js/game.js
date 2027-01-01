@@ -1,0 +1,1054 @@
+(function () {
+  'use strict';
+  const H = Hop,
+    UI = HUD,
+    I = icon,
+    $ = (id) => document.getElementById(id);
+  const storeKey = 'planet-hoppers.expedition.v1',
+    prefsKey = 'planet-hoppers.prefs.v1';
+  function read(key) {
+    try {
+      return JSON.parse(localStorage.getItem(key));
+    } catch (_) {
+      return null;
+    }
+  }
+  function write(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+  function message(text) {
+    $('error').hidden = false;
+    $('error').textContent = text;
+  }
+  const canvas = $('view'),
+    pointer = { x: 0, y: 0 };
+  let renderer;
+  try {
+    renderer = Art.engine(canvas);
+  } catch (_) {
+    message(
+      'Planet Hoppers needs WebGL. Turn on hardware acceleration in your browser, then reload the game.'
+    );
+    return;
+  }
+  const prefs = {
+    sound: true,
+    quality: true,
+    still: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    ...read(prefsKey),
+  };
+  let s = read(storeKey);
+  if (!H.validSave(s)) s = H.newGame();
+  let mode = 'menu',
+    panel = '',
+    modal = '',
+    lastModal = '',
+    tool = '',
+    selected = null,
+    tab = 'frame';
+  let speed = 1,
+    spin = 0,
+    clock = 0,
+    accumulator = 0,
+    saveTimer = 0,
+    uiTimer = 0,
+    testTimer = 0;
+  let phase = 0,
+    duration = 0,
+    boost = false,
+    heat = 0,
+    holdTime = 0,
+    flight = null,
+    payout = 0;
+  let field = null,
+    space = null,
+    orbital = null,
+    updateLabels = () => {},
+    lastTask = '',
+    warned = false;
+  let guide = '',
+    toastTimer,
+    returnFocus = null,
+    bay = null,
+    boarding = -1;
+  const held = new Set(),
+    pointers = new Map(),
+    locks = [];
+  function toast(text, bad = false) {
+    clearTimeout(toastTimer);
+    $('toast').textContent = text;
+    $('toast').className = 'visible' + (bad ? ' bad' : '');
+    toastTimer = setTimeout(
+      () => {
+        $('toast').className = '';
+      },
+      bad ? 3800 : 2600
+    );
+    if (bad) Sfx.cue('reject');
+  }
+  function save() {
+    if (s.world < 0 || !['surface', 'won'].includes(mode)) return;
+    if (!write(storeKey, s) && !warned) {
+      warned = true;
+      toast('Browser storage unavailable. This session cannot be saved.', true);
+    }
+    saveTimer = 0;
+  }
+  function resize() {
+    const cap = prefs.quality ? Math.min(1.75, Math.sqrt(3200000 / (innerWidth * innerHeight))) : 0.89;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, cap));
+    renderer.setSize(innerWidth, innerHeight, false);
+    renderer.shadowMap.enabled = prefs.quality;
+  }
+  function preferences() {
+    Sfx.set(prefs.sound);
+    $('sound').innerHTML = I(prefs.sound ? 'sound' : 'mute');
+    $('sound').setAttribute('aria-pressed', String(prefs.sound));
+    document.body.classList.toggle('still', prefs.still);
+    write(prefsKey, prefs);
+  }
+  function setMode(next) {
+    mode = next;
+    const menu = mode === 'menu',
+      play = mode === 'surface';
+    document.body.classList.toggle('play', play);
+    if (!play) document.body.classList.remove('show-panel', 'lab-open');
+    document.body.dataset.mode = mode;
+    $('menu').hidden = !menu;
+    $('surface').hidden = !play;
+    $('travel').hidden = menu || play || mode === 'won';
+    $('shade').hidden = !(menu || play);
+    $('utility').hidden = !(menu || play);
+    $('settings').innerHTML = I(play ? 'pause' : 'gear');
+    $('settings').title = play ? 'Pause (Esc)' : 'Settings';
+    $('settings').setAttribute('aria-label', play ? 'Pause' : 'Settings');
+    $('toast').className = '';
+    $('travel').innerHTML = '';
+    held.clear();
+    pointers.clear();
+    boost = false;
+    testTimer = 0;
+    canvas.style.cursor = play ? 'grab' : 'default';
+  }
+  function releaseField() {
+    if (field) {
+      field.dispose();
+      field = null;
+    }
+  }
+  function releaseSpace() {
+    if (space) {
+      space.dispose();
+      space = null;
+    }
+  }
+  function menu() {
+    save();
+    hideDialog();
+    setMode('menu');
+    releaseSpace();
+    releaseField();
+    Sfx.engine(0);
+    if (bay) {
+      bay.dispose();
+      bay = null;
+    }
+    boarding = -1;
+    if (!orbital) orbital = Orbit();
+    const resume = s.world >= 0;
+    $('start').querySelector('span').textContent = resume ? 'Continue' : 'Start game';
+    document.querySelector('.brief').innerHTML = resume
+      ? `Return to your factory on ${H.worlds[s.world].name}.<br>${s.hops} flights · ${s.bases.length} outposts`
+      : 'Build a factory. Mix your fuel.<br>Launch to new worlds.';
+    $('planet-tag').hidden = resume;
+    canvas.setAttribute('aria-label', '3D view of Haven Station and Verdant');
+  }
+  function enterField() {
+    releaseSpace();
+    if (!field) field = Surface(s);
+    setMode('surface');
+    canvas.setAttribute('aria-label', H.worlds[s.world].name + ' factory. Drag to orbit. Use WASD to move.');
+    panel = '';
+    tool = '';
+    selected = null;
+    lastTask = '';
+    spin = 0;
+    locks.length = 0;
+    UI.bar(s, speed);
+    UI.toolbar(s);
+    clearPanel();
+    refreshUI(true);
+    Sfx.engine(0);
+    save();
+  }
+  function refreshUI(force = false) {
+    if (mode !== 'surface') return;
+    const task = H.objective(s),
+      taskKey = task.join('|');
+    if (force || taskKey !== lastTask) {
+      lastTask = taskKey;
+      guide = task[3] || '';
+      UI.task(s, task);
+      updateLabels = UI.labels(s, tool, guide);
+      UI.placement(s, tool);
+    }
+    UI.updateBar(s);
+    UI.updateTools(s, tool, task);
+    if (panel === 'entity') UI.updateEntity(s, selected);
+    if (panel === 'rocket') UI.updateDesign(s, tab, testTimer > 0);
+    $('objective').hidden = !!panel || !!tool;
+    $('tools').hidden = !!panel;
+    $('camera-tools').hidden = !!panel;
+  }
+  function clearPanel() {
+    if (!field) return;
+    if (panel === 'rocket') field.updateShip(false);
+    panel = '';
+    selected = null;
+    testTimer = 0;
+    $('panel').hidden = true;
+    $('panel').innerHTML = '';
+    field.select(null);
+    canvas.style.cursor = 'grab';
+    document.body.classList.remove('show-panel', 'lab-open');
+  }
+  function place(type = '') {
+    clearPanel();
+    tool = type;
+    field.placement(type);
+    field.showHover(null);
+    canvas.style.cursor = type ? 'crosshair' : 'grab';
+    refreshUI(true);
+  }
+  function showPanel(next, m = null, keepScroll = false) {
+    if (mode !== 'surface') return;
+    const old = panel;
+    const top = keepScroll ? $('panel').scrollTop : 0;
+    if (old === 'rocket' && next !== 'rocket') field.updateShip(false);
+    tool = '';
+    panel = next;
+    selected = m;
+    field.placement('');
+    field.showHover(null);
+    field.select(m);
+    field.walkTo(null);
+    testTimer = 0;
+    const el = $('panel');
+    el.hidden = false;
+    el.className = panel === 'rocket' ? 'lab' : '';
+    canvas.style.cursor = panel === 'rocket' ? 'ew-resize' : 'grab';
+    document.body.classList.add('show-panel');
+    document.body.classList.toggle('lab-open', panel === 'rocket');
+    if (panel === 'rocket') {
+      if (old !== 'rocket') spin = 0;
+      field.updateShip(true, tab === 'blend');
+      el.innerHTML = UI.design(s, tab, locks);
+    } else if (panel === 'entity') {
+      el.innerHTML = UI.entity(s, m);
+    } else if (panel === 'atlas') el.innerHTML = UI.atlas(s);
+    else if (panel === 'inventory') el.innerHTML = UI.inventory(s);
+    refreshUI(true);
+    el.scrollTop = top;
+  }
+  function lab(step) {
+    tab = step || (H.sameFrame(H.current(s).frame, s.blueprint) ? 'blend' : 'frame');
+    showPanel('rocket');
+  }
+  function inspect(m) {
+    if (m.kind === 'pad') lab();
+    else showPanel('entity', m);
+  }
+  function rebuild(m = null) {
+    field.refresh(m);
+    refreshUI(true);
+    save();
+  }
+  function construct(type, x, z) {
+    const b = H.current(s);
+    const material = H.getAt(b, x, z)?.item;
+    const why = H.build(s, type, x, z);
+    if (why) {
+      toast(why, true);
+      return;
+    }
+    Sfx.cue('build');
+    const m = H.getAt(b, x, z);
+    if (Math.abs(b.pilot.x - x) < 0.4 && Math.abs(b.pilot.z - z) < 0.4) {
+      b.pilot.x = x + (x >= 0 ? -0.5 : 0.5);
+      b.pilot.z = z + 0.412;
+    }
+    field.walkTo(null);
+    place('');
+    rebuild(m);
+    const extra = material ? ' · ' + H.items[material].name : H.partner(b, m) ? ' · Belt linked +50%' : '';
+    toast(H.machines[type].name + ' built' + extra);
+  }
+  function choose(hit) {
+    if (!hit) {
+      if (!tool && panel) place('');
+      return;
+    }
+    if (tool) construct(tool, hit.x, hit.z);
+    else if (hit.m) inspect(hit.m);
+    else if (panel) place('');
+    else field.walkTo(hit.exact);
+  }
+  function modalWindow(type, html, cls = '') {
+    if (!modal) returnFocus = document.activeElement;
+    held.clear();
+    pointers.clear();
+    boost = false;
+    modal = type;
+    Sfx.engine(0);
+    const el = $('overlay');
+    el.hidden = false;
+    el.innerHTML = `<div class="dialog ${cls}" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
+    ['utility', 'menu', 'surface', 'travel'].forEach((k) => ($(k).inert = true));
+    el.firstElementChild.focus({ preventScroll: true });
+  }
+  function hideDialog() {
+    modal = '';
+    lastModal = '';
+    $('overlay').hidden = true;
+    $('overlay').innerHTML = '';
+    ['utility', 'menu', 'surface', 'travel'].forEach((k) => ($(k).inert = false));
+    if (mode === 'burn') $('boost')?.focus({ preventScroll: true });
+    else if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
+    returnFocus = null;
+  }
+  function back() {
+    if (modal === 'won') return;
+    if (lastModal === 'settings' && modal !== 'settings') {
+      lastModal = '';
+      settings();
+      return;
+    }
+    hideDialog();
+  }
+  function settings() {
+    if (mode === 'ascent' || mode === 'burn') {
+      modalWindow(
+        'settings',
+        `<header>${I('pause')}<h2>Flight paused</h2>${UI.close('back')}</header>
+        <p>Hold Boost to raise chamber heat and release to cool. Stay in the green band for bonus alloy.</p>
+        <button class="secondary wide" data-action="toggle" data-name="sound">${I(prefs.sound ? 'sound' : 'mute')} Sound effects ${prefs.sound ? 'on' : 'off'}</button>
+        <button class="primary wide" data-action="back">Resume flight</button>`
+      );
+      return;
+    }
+    if (mode !== 'surface' && mode !== 'menu') return;
+    save();
+    modalWindow('settings', UI.settings(mode === 'surface', prefs, s.world >= 0));
+  }
+  function manual(page = 0) {
+    if (modal === 'settings') lastModal = 'settings';
+    modalWindow('manual', UI.manual(page), 'manual');
+  }
+  function escape() {
+    if (modal) back();
+    else if (mode === 'surface' && (panel || tool)) place('');
+    else if (mode === 'hangar') menu();
+    else if (['menu', 'surface', 'ascent', 'burn'].includes(mode)) settings();
+    else if (mode === 'drop' || mode === 'undock') skipDrop();
+  }
+  function orbitalBanner(heading, label, iconName = 'rocket', skip = true) {
+    $('travel').innerHTML = `<div class="voyage">
+      <div class="voyage-name">${I(iconName)}<div><small>${label}</small><h2>${heading}</h2></div></div>
+      <div class="voyage-data" id="instruments"></div>
+      ${skip ? '<button class="skip secondary" data-action="skip">Skip ' + I('fast') + '</button>' : ''}
+      <div class="voyage-line"><i id="voyage-progress"></i></div></div>`;
+  }
+  function phaseStart(next, length) {
+    setMode(next);
+    phase = 0;
+    duration = length;
+  }
+  function enterBay() {
+    phaseStart('hangar', 0);
+    bay = Hangar();
+    boarding = -1;
+    canvas.setAttribute(
+      'aria-label',
+      'Haven Station launch deck. Walk with WASD or tap to move. Select a kit and launch the pod.'
+    );
+    $('travel').innerHTML = `<div class="deck-ui">
+      <div class="deck-top">
+        <button class="square" data-action="menu" title="Return to title" aria-label="Return to title">${I('left')}</button>
+        <div><span class="eyebrow">Haven Station</span><h2>Launch deck</h2></div>
+      </div>
+      <button class="square deck-book" data-action="help" aria-label="Flight manual">${I('book')}</button>
+      <div class="briefing glass">
+        <span class="eyebrow">${I('flag')} Your mission</span>
+        <p>Land on Verdant and build a rocket factory. Hop between worlds to bring Sol fuel back to Haven.</p>
+      </div>
+      <div class="manifest glass">
+        <div class="kit-title"><strong>Pod cargo</strong><small>Choose one kit</small></div>
+        <div class="kits">
+          <button data-action="cargo" data-name="alloy"><span>${UI.item('alloy')} Builder</span><small>24 alloy · 8 MW</small></button>
+          <button data-action="cargo" data-name="cell"><span>${UI.item('power')} Power</span><small>20 alloy · 12 MW</small></button>
+        </div>
+        <button class="primary" data-action="depart">${I('rocket')} Launch pod</button>
+      </div>
+      <span class="walk-tip">WASD to walk · Space to launch</span>
+    </div>`;
+    cargo(s.cargo || 'alloy');
+  }
+  function cargo(key) {
+    s.cargo = key;
+    document
+      .querySelectorAll('[data-action=cargo]')
+      .forEach((el) => el.setAttribute('aria-pressed', String(el.dataset.name === key)));
+  }
+  function board() {
+    if (boarding >= 0) return;
+    boarding = 0;
+    $('travel').firstElementChild.classList.add('departing');
+    Sfx.cue('accept');
+  }
+  function undock() {
+    if (bay) {
+      bay.dispose();
+      bay = null;
+    }
+    boarding = -1;
+    flight = null;
+    payout = 0;
+    phaseStart('undock', prefs.still ? 0.63 : 2.48);
+    releaseField();
+    releaseSpace();
+    space = Travel(null);
+    orbitalBanner('Leaving Haven', 'Pod released', 'station');
+    Sfx.cue('launch');
+  }
+  function drop() {
+    releaseSpace();
+    releaseField();
+    if (flight) H.finish(s, flight, payout);
+    else H.land(s, 0);
+    field = Surface(s);
+    phaseStart('drop', prefs.still ? 0.9 : 4.53);
+    orbitalBanner(H.worlds[s.world].name, 'Landing sequence', 'planet');
+  }
+  function arrived() {
+    const first = !flight;
+    enterField();
+    Sfx.cue('dock');
+    toast(
+      first
+        ? 'Touchdown on Verdant'
+        : `${H.worlds[s.world].name} · Landed${payout ? ' with ' + payout + ' bonus alloy' : ''}`
+    );
+    flight = null;
+  }
+  function skipDrop() {
+    if (mode === 'undock') drop();
+    if (mode === 'drop') arrived();
+  }
+  function launch() {
+    save();
+    flight = H.launch(s);
+    if (!flight) {
+      toast(H.preflight(s).errors[0], true);
+      return;
+    }
+    field.select(null);
+    field.updateShip(true);
+    $('panel').hidden = true;
+    panel = '';
+    tool = '';
+    document.body.classList.remove('lab-open', 'show-panel');
+    payout = 0;
+    phaseStart('ascent', prefs.still ? 1.29 : H.clamp(4.28 / Math.sqrt(flight.perf.twr), 2.63, 4.19));
+    orbitalBanner('Liftoff', 'Departing ' + H.worlds[s.world].name, 'rocket', false);
+    Sfx.cue('launch');
+  }
+  function startBurn() {
+    releaseField();
+    releaseSpace();
+    space = Travel(flight);
+    phaseStart('burn', 10);
+    heat = 0.23;
+    holdTime = 0;
+    const dest = (H.worlds[flight.target] || H.home).name;
+    $('travel').innerHTML = `<div class="voyage burn">
+      <div class="voyage-name">${I('rocket')}<div><small>Orbital burn</small><h2>To ${dest}</h2></div></div>
+      <div class="burn-controls"><button class="square" data-action="settings" aria-label="Pause flight">${I('pause')}</button>
+        <button class="secondary" data-action="autopilot">Skip burn ${I('fast')}</button></div>
+      <div class="burn-panel glass">
+        <div class="row"><b>Chamber heat</b><strong id="heat-output"></strong></div>
+        <div class="range"><i id="heat-pin"></i></div>
+        <p>Hold to heat, release to cool. Stay in green for bonus alloy.</p>
+        <div class="row"><button class="primary" data-action="boost" id="boost">${I('fast')} Boost <kbd>Space</kbd></button>
+        <span id="bonus"></span></div>
+      </div>
+      <div id="instruments" class="voyage-data"></div>
+      <div class="voyage-line"><i id="voyage-progress"></i></div>
+    </div>`;
+  }
+  function finishBurn() {
+    releaseSpace();
+    Sfx.engine(0);
+    if (flight.target === H.worlds.length) {
+      H.finish(s, flight, payout);
+      setMode('won');
+      save();
+      Sfx.cue('accept');
+      modalWindow('won', UI.finish(s));
+      return;
+    }
+    drop();
+  }
+  function travelTick(dt) {
+    phase += dt;
+    const pct = H.clamp(phase / duration, 0, 1);
+    $('voyage-progress').style.width = (pct * 100).toFixed(2) + '%';
+    const dial = $('instruments');
+    if (mode === 'undock') {
+      Sfx.engine(0.563);
+      dial.textContent = 'Target · Verdant';
+      if (pct >= 1) drop();
+    } else if (mode === 'drop') {
+      Sfx.engine(0.147 + 0.604 * Math.sin(pct * 3.13));
+      dial.textContent = `${Math.round(1240 * (1 - pct) ** 2.42)} m · ${H.worlds[s.world].gravity.toFixed(2)} g`;
+      if (pct >= 1) arrived();
+    } else if (mode === 'ascent') {
+      Sfx.engine(1);
+      dial.textContent = UI.n(Math.round(96000 * pct ** 2.39)) + ' m';
+      if (pct >= 1) startBurn();
+    } else if (mode === 'burn') {
+      const input = boost || held.has(' '),
+        perf = flight.perf;
+      const heating = 0.18 + perf.heat * 0.0031,
+        cooling = 0.306 - perf.heat * 0.0011;
+      heat = H.clamp(heat + (input ? heating : -cooling) * dt, 0.04, 1);
+      const stable = heat >= 0.46 && heat <= 0.736;
+      if (stable) holdTime += dt;
+      payout = Math.min(20, Math.floor(holdTime * 2.47));
+      $('heat-pin').style.left = heat * 100 + '%';
+      $('heat-output').textContent = Math.round(heat * 100) + '%';
+      $('heat-output').className = stable ? 'good' : heat > 0.736 ? 'warn' : '';
+      $('boost').classList.toggle('pressing', input);
+      $('bonus').innerHTML = '+' + UI.spend('alloy', payout);
+      dial.textContent =
+        Math.ceil(duration - phase) + ' s · ' + UI.n(Math.round(perf.dv * (1 - pct))) + ' m/s';
+      Sfx.engine(input ? 0.95 : 0.42);
+      if (pct >= 1) finishBurn();
+    }
+  }
+  function runAction(action, el) {
+    const val = Number(el.dataset.value || 0),
+      key = el.dataset.name;
+    if (action !== 'boost') Sfx.cue('tap');
+    switch (action) {
+      case 'sound':
+        prefs.sound = !prefs.sound;
+        preferences();
+        Sfx.open();
+        Sfx.cue('tap');
+        return;
+      case 'settings':
+        settings();
+        return;
+      case 'start':
+        if (s.world >= 0) enterField();
+        else enterBay();
+        return;
+      case 'cargo':
+        cargo(key);
+        return;
+      case 'depart':
+        board();
+        return;
+      case 'skip':
+        skipDrop();
+        return;
+      case 'boost':
+        return;
+      case 'autopilot':
+        if (mode === 'burn') finishBurn();
+        return;
+      case 'toggle':
+        prefs[key] = !prefs[key];
+        preferences();
+        resize();
+        settings();
+        return;
+      case 'back':
+        back();
+        return;
+      case 'menu':
+        menu();
+        return;
+      case 'continue':
+        hideDialog();
+        enterField();
+        return;
+      case 'help':
+        manual();
+        return;
+      case 'manual-page':
+        manual(val);
+        return;
+      case 'reset':
+        lastModal = 'settings';
+        modalWindow(
+          'reset',
+          `<header><h2>Start over?</h2>${UI.close('back')}</header><p>This erases your saved factories, rocket and flight progress on this device.</p>
+          <button class="secondary wide" data-action="back">Keep my expedition</button><button class="link danger" data-action="confirm-reset">Erase save and start over</button>`
+        );
+        return;
+      case 'confirm-reset':
+        try {
+          localStorage.removeItem(storeKey);
+        } catch (_) {}
+        s = H.newGame();
+        speed = 1;
+        menu();
+        return;
+      case 'fuel-info':
+        modalWindow('fuel', UI.fuelGuide(s, val), 'guide');
+        return;
+    }
+    if (mode !== 'surface' || modal) return;
+    const b = H.current(s),
+      bp = s.blueprint;
+    switch (action) {
+      case 'speed':
+        speed = speed === 1 ? 3 : speed === 3 ? 6 : 1;
+        $('time-rate').textContent = speed + '×';
+        break;
+      case 'tool':
+        chooseTool(el.dataset.kind);
+        break;
+      case 'center':
+        field.center();
+        break;
+      case 'zoom-in':
+        field.zoom(1.246);
+        break;
+      case 'zoom-out':
+        field.zoom(0.802);
+        break;
+      case 'cancel':
+      case 'close':
+        place('');
+        break;
+      case 'objective': {
+        const goal = H.objective(s);
+        if (goal[2] === 'rocket') lab();
+        else if (goal[2] === 'atlas') showPanel('atlas');
+        else {
+          field.center();
+          place(goal[2]);
+        }
+        break;
+      }
+      case 'select': {
+        const x = Number(el.dataset.x),
+          z = Number(el.dataset.z),
+          m = H.getAt(b, x, z);
+        if (m) choose({ x, z, m, exact: { x, z } });
+        break;
+      }
+      case 'mine-here':
+        if (selected) construct('miner', selected.x, selected.z);
+        break;
+      case 'upgrade':
+        if (H.upgrade(s, selected)) {
+          Sfx.cue('build');
+          rebuild(selected);
+          showPanel('entity', selected, true);
+        } else toast('Need ' + (H.upgradeCost(selected) - s.stock.alloy) + ' more alloy.', true);
+        break;
+      case 'switch':
+        selected.active = !selected.active;
+        rebuild();
+        showPanel('entity', selected, true);
+        break;
+      case 'recycle': {
+        const refund = H.upgradeCost(selected);
+        if (H.recycle(s, selected)) {
+          place('');
+          rebuild();
+          toast('Machine recycled · +' + refund + ' alloy');
+        }
+        break;
+      }
+      case 'inventory':
+        showPanel('inventory');
+        break;
+      case 'atlas':
+        showPanel('atlas');
+        break;
+      case 'route':
+        if (H.route(s, val)) {
+          s.target = val;
+          lab();
+          save();
+        }
+        break;
+      case 'rocket':
+        lab();
+        break;
+      case 'frame':
+      case 'blend':
+        lab(action);
+        break;
+      case 'dimension': {
+        bp[key] = H.clamp(bp[key] + val, key === 'tanks' ? 1 : 0, key === 'tanks' ? 5 : 3);
+        showPanel('rocket', null, true);
+        save();
+        break;
+      }
+      case 'test':
+        testTimer = 2.28;
+        Sfx.cue('launch');
+        refreshUI();
+        break;
+      case 'lock': {
+        const locked = locks.filter(Boolean).length;
+        if (!locks[val] && locked >= s.reached) {
+          toast('Leave two valves unlocked to adjust the mix.', true);
+          break;
+        }
+        locks[val] = !locks[val];
+        showPanel('rocket', null, true);
+        break;
+      }
+      case 'suggest':
+        locks.length = 0;
+        s.blueprint = H.suggested(s);
+        lab();
+        save();
+        toast('Suggested frame and fuel mix loaded');
+        break;
+      case 'scrap':
+        H.scrapFrame(s);
+        lab('frame');
+        save();
+        toast('Frame recycled · Alloy returned');
+        break;
+      case 'proceed':
+        if (!H.sameFrame(b.frame, bp)) {
+          if (H.assemble(s)) {
+            Sfx.cue('build');
+            lab('blend');
+            save();
+          }
+        } else if (tab === 'frame') lab('blend');
+        else launch();
+        break;
+    }
+  }
+  function chooseTool(kind) {
+    if (tool === kind) {
+      place('');
+      return;
+    }
+    if (s.stock.alloy < H.machines[kind].cost) {
+      toast(
+        'Need ' + (H.machines[kind].cost - s.stock.alloy) + ' more alloy. Recycle a machine for a refund.',
+        true
+      );
+      return;
+    }
+    place(kind);
+  }
+  document.addEventListener('click', (e) => {
+    if (e.target === $('overlay')) {
+      back();
+      return;
+    }
+    const el = e.target.closest('[data-action]');
+    if (!el || el.disabled) return;
+    runAction(el.dataset.action, el);
+  });
+  document.addEventListener('input', (e) => {
+    if (e.target.matches('input[data-valve]') && panel === 'rocket') {
+      H.setValve(s, Number(e.target.dataset.valve), Number(e.target.value), locks);
+      Sfx.cue('snap');
+      field.updateShip(true, true);
+      UI.updateDesign(s, tab, testTimer > 0);
+    }
+  });
+  document.addEventListener('change', (e) => {
+    if (e.target.matches('input[data-valve]')) save();
+  });
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      Sfx.open();
+      if (e.target.closest('#boost')) {
+        boost = true;
+        e.target.closest('#boost').setPointerCapture(e.pointerId);
+        e.preventDefault();
+      }
+    },
+    true
+  );
+  function endPress() {
+    boost = false;
+  }
+  window.addEventListener('pointerup', endPress);
+  window.addEventListener('pointercancel', endPress);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  function hover(e) {
+    if (mode !== 'surface' || modal || panel || e.pointerType === 'touch') return;
+    const hit = field.point(e.clientX, e.clientY, !tool || tool === 'miner');
+    field.showHover(hit);
+    canvas.style.cursor = tool ? 'crosshair' : hit?.m ? 'pointer' : 'grab';
+  }
+  function pinch() {
+    const [a, b] = pointers.values();
+    return { size: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    if (mode !== 'surface' || modal) return;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, {
+      x: e.clientX,
+      y: e.clientY,
+      ox: e.clientX,
+      oy: e.clientY,
+      button: e.button,
+      drag: false,
+    });
+    if (pointers.size > 1) for (const p of pointers.values()) p.drag = true;
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    pointer.x = e.clientX / innerWidth - 0.5;
+    pointer.y = 0.5 - e.clientY / innerHeight;
+    if (mode !== 'surface' || modal) return;
+    const p = pointers.get(e.pointerId);
+    if (!p) {
+      hover(e);
+      return;
+    }
+    const multi = pointers.size >= 2;
+    const before = multi ? pinch() : null;
+    const dx = e.clientX - p.x,
+      dy = e.clientY - p.y;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (!p.drag && Math.hypot(p.ox - p.x, p.oy - p.y) < 5) return;
+    p.drag = true;
+    field.showHover(null);
+    canvas.style.cursor = 'grabbing';
+    if (panel === 'rocket') {
+      spin += dx * 0.011;
+      return;
+    }
+    if (multi) {
+      const after = pinch();
+      field.zoom(after.size / before.size);
+      field.pan(after.x - before.x, after.y - before.y);
+    } else if (e.shiftKey || p.button === 1) field.pan(dx, dy);
+    else field.rotate(dx, dy);
+  });
+  function pointerUp(e) {
+    const p = pointers.get(e.pointerId);
+    pointers.delete(e.pointerId);
+    if (mode === 'hangar' && !modal && boarding < 0 && e.type === 'pointerup') {
+      if (bay.tap(e.clientX, e.clientY) === 'pod') board();
+      return;
+    }
+    if (!p || mode !== 'surface' || modal) return;
+    canvas.style.cursor = panel === 'rocket' ? 'ew-resize' : tool ? 'crosshair' : 'grab';
+    if (p.drag || e.type === 'pointercancel') return;
+    if (p.button === 2) {
+      place('');
+      return;
+    }
+    if (panel === 'rocket') {
+      place('');
+      return;
+    }
+    if (panel && panel !== 'entity') {
+      place('');
+      return;
+    }
+    const hit = field.point(e.clientX, e.clientY, !tool || tool === 'miner');
+    choose(hit);
+  }
+  canvas.addEventListener('pointerup', pointerUp);
+  canvas.addEventListener('pointercancel', pointerUp);
+  canvas.addEventListener('pointerleave', () => {
+    if (field) field.showHover(null);
+  });
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (mode !== 'surface' || modal || panel === 'rocket') return;
+      e.preventDefault();
+      field.zoom(Math.exp(-H.clamp(e.deltaY, -200, 200) * 0.00136));
+    },
+    { passive: false }
+  );
+  function keyboard(e) {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const key = e.key.toLowerCase();
+    if (key === 'escape') {
+      if (!e.repeat) escape();
+      e.preventDefault();
+      return;
+    }
+    if (modal) return;
+    if (
+      e.target.matches('input') &&
+      ['arrowright', 'arrowleft', 'arrowup', 'arrowdown', 'pageup', 'pagedown', 'home', 'end'].includes(key)
+    )
+      return;
+    if (key === ' ' && mode === 'burn' && !e.target.matches('button:not(#boost)')) {
+      e.preventDefault();
+      held.add(key);
+      return;
+    }
+    if (e.target.matches('button') && [' ', 'enter'].includes(key)) return;
+    if (key === 'tab') return;
+    if (e.repeat) return;
+    Sfx.open();
+    held.add(key);
+    if (key === 'm') runAction('sound', $('sound'));
+    else if (mode === 'menu' && (key === 'enter' || key === ' ')) {
+      e.preventDefault();
+      runAction('start', $('start'));
+    } else if (mode === 'hangar' && (key === 'enter' || key === ' ')) {
+      e.preventDefault();
+      board();
+    } else if ((mode === 'undock' || mode === 'drop') && (key === 'enter' || key === ' ')) {
+      skipDrop();
+    } else if ((mode === 'menu' || mode === 'hangar') && key === 'h') manual();
+    else if (mode === 'surface') {
+      if (['1', '2', '3', '4'].includes(key)) chooseTool(Object.keys(H.machines)[Number(key) - 1]);
+      if (key === 'r') {
+        if (panel === 'rocket') place('');
+        else lab();
+      }
+      if (key === 'g') {
+        if (panel === 'atlas') place('');
+        else showPanel('atlas');
+      }
+      if (key === 'i') {
+        if (panel === 'inventory') place('');
+        else showPanel('inventory');
+      }
+      if (key === 'c') field.center();
+      if (key === 'h') manual();
+      if (key === 't') runAction('speed', $('time-rate'));
+      if (key === '+' || key === '=') field.zoom(1.22);
+      if (key === '-') field.zoom(0.82);
+    }
+  }
+  window.addEventListener('keydown', keyboard);
+  window.addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
+  window.addEventListener('blur', () => {
+    held.clear();
+    boost = false;
+    pointers.clear();
+  });
+  window.addEventListener('resize', resize);
+  window.addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      save();
+      Sfx.engine(0);
+      held.clear();
+      boost = false;
+    }
+    last = performance.now();
+  });
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    save();
+    message('Graphics paused. Waiting for the browser to restore WebGL.');
+  });
+  canvas.addEventListener('webglcontextrestored', () => location.reload());
+  function tick(dt) {
+    if (mode === 'menu' || mode === 'won' || modal || document.hidden) return;
+    if (mode === 'hangar') {
+      if (boarding >= 0) {
+        boarding += dt / (prefs.still ? 0.135 : 1.075);
+        if (boarding >= 1) undock();
+      }
+      return;
+    }
+    if (s.world >= 0) {
+      accumulator += dt * speed;
+      while (accumulator >= 0.1) {
+        H.tick(s, 0.1);
+        accumulator -= 0.1;
+      }
+    }
+    if (mode === 'surface') {
+      saveTimer += dt;
+      uiTimer += dt;
+      if (saveTimer >= 4) save();
+      if (uiTimer > 0.134) {
+        uiTimer = 0;
+        refreshUI();
+      }
+      if (testTimer > 0) testTimer = Math.max(0, testTimer - dt);
+      Sfx.engine(testTimer > 0 ? 0.5 : 0);
+    } else travelTick(dt);
+  }
+  let last = performance.now();
+  function frame(now) {
+    const dt = H.clamp((now - last) / 1000, 0, 0.18);
+    last = now;
+    if (!modal && !document.hidden) clock += dt;
+    tick(dt);
+    const aspect = innerWidth / innerHeight,
+      t = clock,
+      progress = duration > 0 ? phase / duration : 0;
+    let shot;
+    if (mode === 'menu' || mode === 'won') {
+      orbital.update(t, aspect, pointer, prefs.still || mode === 'won');
+      shot = orbital;
+    } else if (mode === 'hangar') {
+      const keys = [
+        Number(held.has('d') || held.has('arrowright')) - Number(held.has('a') || held.has('arrowleft')),
+        Number(held.has('s') || held.has('arrowdown')) - Number(held.has('w') || held.has('arrowup')),
+      ];
+      bay.update(t, modal ? 0 : dt, aspect, keys, prefs.still, boarding);
+      shot = bay;
+    } else if (mode === 'undock' || mode === 'burn') {
+      space.update(t, aspect, progress, boost || held.has(' '), prefs.still);
+      shot = space;
+    } else {
+      const keys =
+        modal || panel
+          ? [0, 0]
+          : [
+              Number(held.has('d') || held.has('arrowright')) -
+                Number(held.has('a') || held.has('arrowleft')),
+              Number(held.has('s') || held.has('arrowdown')) - Number(held.has('w') || held.has('arrowup')),
+            ];
+      const preview = panel === 'rocket';
+      field.update(t, dt, {
+        keys,
+        preview,
+        spin,
+        burn: testTimer > 0 ? 0.72 : 0,
+        paused: !!modal,
+        still: prefs.still,
+        drop: mode === 'drop' ? progress : -1,
+        launch: mode === 'ascent' ? progress : -1,
+        panel: panel ? $('panel').offsetWidth + 18 : 0,
+      });
+      if (mode === 'surface') updateLabels(field, !panel);
+      shot = field;
+    }
+    renderer.render(shot.scene, shot.camera);
+    requestAnimationFrame(frame);
+  }
+  resize();
+  preferences();
+  menu();
+  requestAnimationFrame(frame);
+})();
