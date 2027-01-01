@@ -23,6 +23,9 @@
     if (k === 'ore')
       path =
         '<path fill="#a25030" d="m1 16 3-9 9-4 6 3 4 11-8 5-10-2z"/><path fill="#f29f72" d="M1 16 4 7l6 6-5 7z"/><path fill="#ffc6a1" d="m4 7 9-4 6 3-9 7z"/><path fill="#df8150" d="m10 13 9-7-4 16z"/>';
+    else if (k === 'ingot')
+      path =
+        '<path fill="#b6743d" d="M1 10l15-6 7 3v6L8 20l-7-4z"/><path fill="#ffda85" d="M1 10l15-6 7 3-15 7z"/><path fill="#e89f4a" d="M8 14l15-7v6L8 20z"/>';
     else if (k === 'alloy')
       path =
         '<path fill="#849ebc" d="m1 13 4-6 13-3 4 3 1 8-14 5-8-3z"/><path fill="#e1f3ff" d="m5 7 13-3 4 3-14 4z"/><path fill="#a5c5e1" d="m8 11 14-4 1 8-14 5z"/><path fill="#68859e" d="m1 13 7-2 1 9-8-3z"/><path fill="#b7d1ee" d="m1 13 4-6 3 4z"/><path stroke="#fff" stroke-width="1.1" d="m8 11 14-4"/>';
@@ -62,129 +65,241 @@
   }
   function updateBar(s) {
     TechTree.updateButton(s);
+    const process = H.inProcess(H.current(s));
+    document.querySelectorAll('[data-process]').forEach((el) => {
+      el.textContent = process[el.dataset.process];
+    });
     document.querySelectorAll('[data-stock]').forEach((el) => {
-      const v = String(amount(el.dataset.stock, s));
+      const key = el.dataset.stock;
+      const raw = (key === 'ore' || key === H.worlds[s.world].ore) && el.closest('#topbar');
+      const v = String(raw ? s.stock[key] + process[key] : amount(key, s));
       if (el.textContent !== v) el.textContent = v;
       if (el.dataset.stock === 'power')
-        el.closest('.resource').classList.toggle('warning', H.power(s).ratio < 1);
+        el.closest('.resource').classList.toggle(
+          'warning',
+          H.power(s).ratio < 1 || H.power(s).isolated.size > 0
+        );
     });
   }
   function toolbar(s) {
-    const tips = {
-      foundry: `Smelts 2 iron into ${H.flow(s, H.current(s), { kind: 'foundry' }).output.alloy} alloy for construction.`,
-      solar: `Generates ${-H.machinePower(s, { kind: 'solar', level: 1 })} MW for your grid.`,
-    };
-    $('tools').innerHTML = `<div class="toolbelt glass">${Object.entries(H.machines)
-      .map(
-        ([kind, m]) => `
-      <button data-action="tool" data-kind="${kind}" class="tool" title="${tips[kind] || m.tip} (${m.key})">
+    const machineButtons = Object.entries(H.machines).map(
+      ([kind, m]) =>
+        `<button data-action="tool" data-kind="${kind}" class="tool" title="${m.tip} (${m.key})">
         <kbd>${m.key}</kbd>${art(kind)}<b>${m.name}</b>${spend('alloy', m.cost)}
       </button>`
-      )
-      .join('')}
-      <i class="split"></i>
-      <button data-action="rocket" class="tool rocket-tool" title="Open Rocket Lab (R)"><kbd>R</kbd>${art('rocket')}<b>Rocket</b></button>
-      <button data-action="atlas" class="tool map-tool" title="Open star map (G)"><kbd>G</kbd><span class="map-icon">${planet(4, 'globe-lg')}</span><b>Star map</b></button>
+    );
+    $('tools').innerHTML = `
+      <div class="toolbelt glass extras">${machineButtons.slice(5).join('')}</div>
+      <div class="toolbelt glass primary-tools">
+        ${machineButtons.slice(0, 5).join('')}
+        <button data-action="belt" class="tool belt-tool" title="Connect two machines with a conveyor (B)"><kbd>B</kbd>${art('belt')}<b>Belt</b><span class="free-belt">Free</span></button>
+        <button data-action="logistics" class="tool more-tool" aria-expanded="false" title="Splitters, mergers, depots and power poles">${I('fork')}<b>More</b></button>
+        <i class="split"></i>
+        <button data-action="rocket" class="tool rocket-tool" title="Open Rocket Lab (R)"><kbd>R</kbd>${art('rocket')}<b>Rocket</b></button>
+        <button data-action="atlas" class="tool map-tool" title="Open star map (G)"><kbd>G</kbd><span class="map-icon">${planet(4, 'globe-lg')}</span><b>Star map</b></button>
       </div>`;
     $('camera-tools').innerHTML = `
+      <button data-action="camera" class="square camera-switch" title="Switch between helmet and overhead view (V)" aria-label="Toggle first person">${I('helmet')}<kbd>V</kbd></button>
       <button data-action="help" class="square" title="Flight manual (H)" aria-label="Flight manual">${I('book')}</button>
       <button data-action="center" class="square" title="Center view (C)" aria-label="Center view">${I('focus')}</button>
       <div class="pair"><button data-action="zoom-in" aria-label="Zoom in">${I('plus')}</button><button data-action="zoom-out" aria-label="Zoom out">${I('minus')}</button></div>`;
   }
   function updateTools(s, kind, objective) {
+    const more = (k) => Number(H.machines[k]?.key) >= 6;
     document.querySelectorAll('.tool').forEach((el) => {
-      const k = el.dataset.kind || el.dataset.action,
-        price = H.machines[k]?.cost;
-      el.classList.toggle('active', kind === k);
-      el.classList.toggle('suggest', !kind && objective[2] === k);
-      el.classList.toggle('poor', price > s.stock.alloy);
+      const k = el.dataset.kind || el.dataset.action;
+      el.classList.toggle('active', kind === k || (k === 'logistics' && more(kind)));
+      el.classList.toggle(
+        'suggest',
+        !kind && (objective[2] === k || (k === 'logistics' && more(objective[2])))
+      );
+      el.classList.toggle('poor', H.machines[k]?.cost > s.stock.alloy);
     });
+    document
+      .querySelector('.camera-switch')
+      .setAttribute('aria-pressed', String(document.body.dataset.camera === 'helmet'));
   }
   function task(s, objective) {
-    const [title, detail, action, source] = objective;
-    $('objective').innerHTML = `<button class="mission glass" data-action="objective">
+    const [title, detail, action] = objective;
+    $('objective').innerHTML = `<button class="mission glass" data-action="guide">
       <span class="eyebrow">${I('flag')} ${s.won ? 'Mission complete' : 'Mission ' + pad(s.world + 1)}</span>
       <strong>${title}</strong><span class="mission-hint">${detail}</span>${I('right')}
     </button>`;
   }
-  function placement(s, type) {
-    const spec = H.machines[type],
-      w = H.worlds[s.world];
-    if (!spec) {
+  function placement(s, type, route, turn) {
+    if (!type) {
       $('placement').innerHTML = '';
       return;
     }
-    const text = {
-      miner: `Choose an iron or ${w.mineral.toLowerCase()} deposit`,
-      foundry: 'Choose a square near an iron miner',
-      refinery: `Choose a square near a ${w.mineral} miner`,
-      solar: 'Choose any open square',
-    }[type];
+    const spec = H.machines[type];
+    const { source, via, target, site } = route;
+    const end = close('cancel', 'Cancel placement (Esc)');
+    if (type === 'belt') {
+      const undo = via.length
+        ? `<button data-action="undo-bend" class="action-chip" title="Undo last bend (Backspace)">${I('reset')} ${via.length}</button>`
+        : '';
+      $('placement').innerHTML = `<div class="place-info glass belt-info">
+        <span>${I('conveyor')} ${source ? H.title(source) + ' →' : 'Conveyor'}</span>
+        <span>${source ? 'Tap an input or add a bend' : 'Choose an output on a machine'}</span>
+        ${source ? `<button class="action-chip raise" aria-pressed="${route.raised}" data-action="raise" title="Switch height and reset bends (Q)">${I('upgrade')} ${route.raised ? 'Raised' : 'Ground'}</button>` : ''}
+        ${undo}${target ? `<button class="action-chip quick" data-action="target">To ${H.title(target)}</button>` : ''} ${end}</div>`;
+      return;
+    }
+    const note =
+      type === 'miner'
+        ? 'Choose an iron or ' + H.worlds[s.world].mineral + ' deposit'
+        : type === 'relay'
+          ? 'Place on a green square to extend power'
+          : H.junction({ kind: type })
+            ? 'Place on open ground or an existing belt'
+            : 'Choose an open square';
     $('placement').innerHTML = `<div class="place-info glass">
       <span>${spec.name} ${spend('alloy', spec.cost)}</span>
-      <span>${text}</span> ${close('cancel', 'Cancel placement (Esc)')}</div>`;
+      <span>${note}</span>
+      <button class="action-chip" data-action="rotate" title="Turn the machine (Q)" aria-label="Turn the machine">${I('reset')} ${turn * 90}°</button>
+      ${site ? '<button class="action-chip quick" data-action="place-hint">Build here</button>' : ''}
+      ${end}</div>`;
   }
-  function labels(s, type, guide) {
+  function labels(s, type, guide, task, route, helmet) {
     const b = H.current(s),
-      anchors = [];
-    const node = (m, y, body, cls, action = 'select') => {
-      anchors.push({ x: m.x, z: m.z, y });
-      return `<button data-action="${action}" data-x="${m.x}" data-z="${m.z}" class="map-label ${cls}">${body}</button>`;
+      anchors = [],
+      content = [];
+    const label = (m, y, body, cls, action = 'select', status = false) => {
+      anchors.push({ m, y, status });
+      content.push(
+        `<button data-action="${action}" data-x="${m.x}" data-z="${m.z}" class="map-label ${cls}">${body}</button>`
+      );
     };
-    const content = [];
-    if (!type || type === 'miner')
+    const top = (m) =>
+      m === H.pad
+        ? b.frame
+          ? 3.128 + 1.322 * b.frame.tanks
+          : 1.768
+        : (Factory.heights[m.kind] || 2) + 0.147;
+    if (type === 'belt') {
+      for (const m of [...b.buildings, H.pad, H.pod]) {
+        const src = route.source;
+        const chosen = m === src;
+        const problem = src ? H.linkError(b, src, m) : H.sourceError(b, m);
+        if (!chosen && problem) continue;
+        const recommended = task[2] === 'belt' && (src ? route.target === m : task[4] === m);
+        const cls =
+          'port-label ' +
+          (chosen ? 'selected-port' : src ? 'in-port' : 'out-port') +
+          (recommended ? ' recommend' : '');
+        const name = H.title(m);
+        const title = chosen ? 'Change output' : (src ? 'Connect to ' : 'Start from ') + name;
+        const text = chosen ? I('check') : src ? I('arrow') : '';
+        label(m, helmet ? 1.732 : top(m), `${text}<span>${name}</span>${!src ? I('arrow') : ''}`, cls);
+        anchors.at(-1).title = title;
+      }
+    }
+    if (!type || type === 'miner') {
       for (const m of b.nodes) {
         if (H.getAt(b, m.x, m.z) !== m) continue;
-        const recommended =
-          (guide === m.item && type === 'miner') ||
-          (!type && H.objective(s)[2] === 'miner' && guide === m.item);
-        content.push(
-          node(
-            m,
-            m.item === 'ore' ? 1.285 : 1.887,
-            item(m.item) + `<span>${name(m.item)}</span>`,
-            'deposit-label' + (recommended ? ' recommend' : '')
-          )
+        const recommended = guide === m.item && (type === 'miner' || task[2] === 'miner');
+        label(
+          m,
+          m.item === 'ore' ? 1.285 : 1.887,
+          item(m.item) + `<span>${name(m.item)}</span>`,
+          'deposit-label' + (recommended ? ' recommend' : '')
         );
       }
+    }
     if (!type) {
-      content.push(
-        node(
-          H.pad,
-          b.frame ? 3.128 + 1.322 * b.frame.tanks : 1.982,
-          I('rocket') + `<span>${b.frame ? 'Rocket' : 'Launchpad'}</span>`,
-          'pad-label',
-          'rocket'
-        )
+      label(
+        H.pad,
+        helmet ? 1.884 : top(H.pad),
+        I('rocket') + `<span>${b.frame ? 'Rocket' : 'Launchpad'}</span>`,
+        'pad-label',
+        'rocket'
       );
       for (const m of b.buildings) {
-        const top = { solar: 2.68, miner: 3.05, foundry: 2.94, refinery: 3.12 }[m.kind];
-        content.push(node(m, top, `<i class="progress"></i>`, 'activity'));
-        anchors[anchors.length - 1].m = m;
+        if (!H.cycleTime(m) && m.active && m.kind !== 'relay') continue;
+        label(m, top(m), '<i class="progress"></i>', 'activity', 'select', true);
       }
     }
     $('labels').innerHTML = content.join('');
     const els = [...$('labels').children];
+    for (const [j, a] of anchors.entries()) if (a.title) els[j].title = a.title;
+    let measured = '';
+    const order = anchors
+      .map((a, i) => i)
+      .sort(
+        (i, j) =>
+          Number(els[j].classList.contains('recommend')) - Number(els[i].classList.contains('recommend'))
+      );
+    let fixed = [];
+    const overlaps = (a, b) =>
+      a.right + 4 > b.left && b.right + 4 > a.left && a.bottom + 6 > b.top && b.bottom + 6 > a.top;
     return (surface, show) => {
       $('labels').hidden = !show;
       if (!show) return;
-      for (const [j, a] of anchors.entries()) {
-        const el = els[j],
-          p = surface.project(a.x, a.y, a.z);
-        const visible = p.v && p.y > 86 && p.y < innerHeight - 59 && p.x > 12 && p.x < innerWidth - 12;
+      const size = innerWidth + 'x' + innerHeight + ':' + document.fonts.status;
+      if (size !== measured) {
+        measured = size;
+        for (const el of els) el.hidden = false;
+        for (const [i, a] of anchors.entries()) {
+          a.w = els[i].offsetWidth;
+          a.h = els[i].offsetHeight;
+        }
+        fixed = [document.querySelector('.primary-tools'), $('placement'), $('objective'), $('camera-tools')]
+          .map((el) => el.getBoundingClientRect())
+          .filter((r) => r.width && r.height);
+      }
+      const occupied = fixed.slice(),
+        power = H.power(s, b);
+      const portrait = innerWidth < 750 || innerWidth / innerHeight < 0.94,
+        compact = innerHeight <= 590 && !portrait;
+      for (const j of order) {
+        const a = anchors[j],
+          el = els[j],
+          m = a.m,
+          p = surface.project(m.x, a.y, m.z);
+        const visible =
+          p.v &&
+          p.y > (compact ? 63 : portrait ? 120 : 90) &&
+          p.y < innerHeight - (compact ? 76 : 87) &&
+          p.x > 8 &&
+          p.x < innerWidth - 8;
         el.hidden = !visible;
         if (!visible) continue;
-        if (a.m) {
-          if (a.m.kind === 'solar' && a.m.active) {
+        if (a.status) {
+          const status = H.machineState(s, b, m, power);
+          if (status === 'Connected') {
             el.hidden = true;
             continue;
           }
-          const status = H.machineState(s, b, a.m);
-          el.classList.toggle('idle', status !== 'Producing');
-          el.title = H.machines[a.m.kind].name + ' · ' + status;
-          el.firstElementChild.style.setProperty('--done', (a.m.progress * 100).toFixed(1) + '%');
+          const idle = status !== 'Producing';
+          el.classList.toggle('idle', idle);
+          el.classList.toggle('offline', status === 'No power' || status === 'Paused');
+          const title = H.title(m) + ' · ' + status;
+          if (el.title !== title) {
+            el.title = title;
+            el.setAttribute('aria-label', title);
+          }
+          el.firstElementChild.style.setProperty('--done', (m.progress * 100).toFixed(1) + '%');
         }
-        el.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,-100%)`;
+        const margin = a.w * 0.5 + 5;
+        const x = Math.round(H.clamp(p.x, margin, innerWidth - margin));
+        const box = (y) => ({ left: x - a.w / 2, right: x + a.w / 2, top: y - a.h, bottom: y });
+        let slot = box(Math.round(p.y));
+        const collision = occupied.find((r) => overlaps(slot, r));
+        if (collision) {
+          const options = [box(collision.top - 7), box(collision.bottom + a.h + 7)];
+          const fits = (rect) =>
+            rect.top > (compact ? 48 : portrait ? 107 : 75) &&
+            rect.bottom < innerHeight - 12 &&
+            Math.abs(rect.bottom - p.y) < (a.status ? 21 : 48) &&
+            !occupied.some((r) => overlaps(rect, r));
+          slot = options.filter(fits).sort((r, q) => Math.abs(r.bottom - p.y) - Math.abs(q.bottom - p.y))[0];
+          if (!slot) {
+            el.hidden = true;
+            continue;
+          }
+        }
+        occupied.push(slot);
+        el.style.transform = `translate(${x}px,${Math.round(slot.bottom)}px) translate(-50%,-100%)`;
       }
     };
   }
@@ -193,51 +308,136 @@
       .map(([k, v]) => `<span class="bag">${spend(k, v)} ${name(k)}</span>`)
       .join('');
   }
+  function upgradeButton(m) {
+    if (!H.canUpgrade(m)) return m.level === 3 ? '<p class="good">Fully upgraded</p>' : '';
+    return `<button class="primary wide" data-action="upgrade">${I('upgrade')} Double ${m.kind === 'belt' ? 'belt speed' : m.kind === 'solar' ? 'power' : 'speed'} ${spend('alloy', H.upgradeCost(m))}</button>`;
+  }
+  function lanes(b, m) {
+    const input = H.incoming(b, m),
+      output = H.outgoing(b, m);
+    const row = (l, inside) => {
+      const name = H.title(inside ? H.startOf(b, l) : H.endOf(b, l));
+      return `<button class="lane" data-action="lane" data-value="${b.belts.indexOf(l)}">
+        ${I('conveyor')} <span>${inside ? 'From' : 'To'} ${name}</span><small>${H.capacity(l)}/min</small>${I('right')}</button>`;
+    };
+    if (!input.length && !output.length) return '';
+    return `<div class="lanes">${input.map((l) => row(l, true)).join('')}${output.map((l) => row(l, false)).join('')}</div>`;
+  }
+  function lanePanel(b, l) {
+    const end = (m) =>
+      `<button class="endpoint" data-action="endpoint" data-x="${m.x}" data-z="${m.z}">${art(m.kind === 'pad' ? 'rocket' : m.kind)}${H.title(m)}</button>`;
+    return `<header>${art('belt')}<h2>${l.raised ? 'Raised belt' : 'Conveyor'} <small>Mk ${l.level}</small></h2>${close()}</header>
+      <div class="endpoints">${end(H.startOf(b, l))} ${I('arrow')} ${end(H.endOf(b, l))}</div>
+      <div class="row details"><span>Capacity</span><b>${H.capacity(l)} items/min</b></div>
+      <div class="row"><span>In transit</span><strong id="lane-cargo"></strong></div>
+      <div class="row"><span>Delivered</span><strong id="lane-total"></strong></div>
+      <p id="lane-state"></p>
+      ${upgradeButton(l)}
+      <button class="secondary wide" data-action="recycle">${I('recycle')} Dismantle belt ${H.refund(l) ? ' +' + spend('alloy', H.refund(l)) : ''}</button>
+      <p>Dismantling returns cargo and upgrade materials to shared storage.</p>`;
+  }
   function entity(s, m) {
     const b = H.current(s),
       w = H.worlds[s.world];
     if (m.kind === 'node') {
-      const isOre = m.item === 'ore',
-        outputs = isOre ? 'alloy' : b.id === 0 ? 'Rime and Flare' : H.fuels[b.id + 1].name;
-      const plant = isOre ? 'foundry' : 'refinery';
+      const iron = m.item === 'ore';
       return `<header>${item(m.item)}<h2>${name(m.item)} deposit</h2>${close()}</header>
-        <p>Mine this deposit for a steady supply of ${name(m.item).toLowerCase()}. A nearby ${H.machines[plant].name} turns it into ${outputs}.</p>
-        <div class="row details"><span>Miner power</span><b>${spend('power', 2)} MW</b></div>
-        <button class="primary wide" data-action="mine-here">Build miner ${spend('alloy', H.machines.miner.cost)}</button>`;
+        <p>Place a drill here for an endless supply of ${name(m.item).toLowerCase()}. ${iron ? 'Belt iron into a smelter, then send ingots to a press for alloy.' : 'Send it to a fuel plant by conveyor. ' + w.note}</p>
+        <div class="row details"><span>Drill power</span><b>${spend('power', 2)} MW</b></div>
+        <button class="primary wide" data-action="mine-here">Build drill rig ${spend('alloy', H.machines.miner.cost)}</button>`;
     }
+    if (m.kind === 'belt') return lanePanel(b, m);
     if (m.kind === 'pod')
       return `<header>${art('pod')}<h2>Command pod</h2>${close()}</header>
       <p>${w.name} outpost · ${w.gravity.toFixed(2)} g</p>
       <div class="row details"><span>Base generator</span><strong>${spend('power', b.cell ? 12 : 8)} MW</strong></div>
-      <p>All outposts share your inventory. Factories keep working while you explore other worlds.</p>
+      <p>Belts ending here, at the launchpad or at a depot deliver directly to shared storage. All your factories run while you explore.</p>
+      ${lanes(b, m)}
       <button class="secondary wide" data-action="inventory">Open inventory ${I('right')}</button>`;
     const spec = H.machines[m.kind],
-      cost = H.upgradeCost(m),
-      level = m.level;
+      p = H.power(s),
+      watts = H.machinePower(s, m);
     const flow = H.flow(s, b, m),
-      supply = H.partner(b, m),
-      p = H.power(s);
-    const watts = H.machinePower(s, m);
-    const time = spec.time / H.rate(b, m, p);
-    return `<header>${art(m.kind)}<h2>${spec.name} <small>Mk ${level}</small></h2>${close()}</header>
-      <div class="statusline"><i class="online"></i><b id="machine-status"></b><small>${watts < 0 ? '+' : '−'}${Math.abs(watts)} MW</small></div>
+      rate = H.rate(m, p),
+      cycle = H.cycleTime(m);
+    const time = rate ? cycle / rate : 0;
+    const min = (count) => (time && m.active ? Math.round((60 * count) / time) : 0);
+    const recipes = H.recipeOptions(b, m),
+      input = H.ingredient(b, m);
+    const start = !H.sourceError(b, m);
+    const wired = m.kind === 'depot' && (H.incoming(b, m).length || H.outgoing(b, m).length);
+    const tip = {
+      solar: 'Adds power and extends the grid to machines within five squares.',
+      relay: 'Extends power up to five squares from a live pole, solar array, pod or pad.',
+      splitter: 'Shares items between open outputs and skips backed-up lanes.',
+      merger: 'Combines up to three input belts into one. Upgrade the outgoing belt to handle more cargo.',
+      depot: H.exporting(m)
+        ? 'Send stored ' + name(m.recipe).toLowerCase() + ' to a processor.'
+        : 'Store deliveries from up to four belts, or select a material to send out of storage.',
+    }[m.kind];
+    return `<header>${art(m.kind)}<h2>${spec.name} ${watts ? `<small>Mk ${m.level}</small>` : ''}</h2>${close()}</header>
+      <div class="statusline"><i class="online"></i><b id="machine-status"></b><small>${watts ? (watts < 0 ? '+' : '−') + Math.abs(watts) + ' MW' : 'Passive'}</small></div>
+      ${m.kind === 'depot' ? '<h3>Storage mode</h3>' : ''}
       ${
-        spec.time
-          ? `<div class="track"><i id="machine-progress"></i></div>
-      <div class="recipe">${bag(flow.input)} ${m.source ? '' : I('arrow')} ${bag(flow.output)}</div>
-      <div class="row details"><span>Cycle</span><b>${time.toFixed(1)} s</b></div>`
-          : `<p>Supplies the grid on ${w.name}. Upgrade it to power more machines.</p>`
+        recipes
+          ? `<div class="tabs modes">${Object.entries(recipes)
+              .map(
+                ([key, label]) =>
+                  `<button data-action="recipe" ${wired ? 'disabled' : ''} data-value="${key}" aria-pressed="${key === m.recipe}" class="${key === m.recipe ? 'chosen' : ''}">${label}</button>`
+              )
+              .join('')}</div>`
+          : ''
       }
-      ${m.kind === 'refinery' || m.kind === 'foundry' ? `<p class="connection ${supply ? 'good' : ''}">${supply ? 'Direct belt linked · 50% faster' : 'Drone delivery · Build beside a matching miner for a 50% speed bonus.'}</p>` : ''}
-      ${p.ratio < 1 ? `<p class="warn">Low power · Running at ${Math.round(p.ratio * 100)}%. Add a solar array.</p>` : ''}
-      ${level < 3 ? `<button class="primary wide" data-action="upgrade">${I('upgrade')} Upgrade ×2 ${spend('alloy', cost)}</button>` : '<p class="good">Fully upgraded</p>'}
+      ${
+        cycle
+          ? `<div class="track"><i id="machine-progress"></i></div>
+      <div class="recipe">${bag(flow.input)} ${m.source ? '' : I('arrow')} ${bag(flow.output)}</div>`
+          : `<p>${tip}</p>`
+      }
+      ${H.exporting(m) ? `<div class="row details"><span>Shared stock · ${name(m.recipe)}</span><b data-stock="${m.recipe}"></b></div>` : ''}
+      ${wired ? '<p>Disconnect the belts to change storage mode.</p>' : ''}
+      ${
+        cycle || H.junction(m)
+          ? `<div class="buffers">
+      ${input ? `<div><small>Input · ${name(input)}</small><b id="input-stock"></b><em>${min(H.feedCount(flow))}/min</em></div>` : ''}
+      <div><small>${cycle ? 'Output' : 'Queue'}</small><b id="output-stock"></b>${cycle ? `<em>${min(H.outputCount(flow))}/min</em>` : ''}</div>
+      ${cycle ? `<div><small>Cycle</small><b>${time ? time.toFixed(1) + ' s' : '—'}</b><em id="cycle-count">${n(m.cycles)} done</em></div>` : ''}
+      </div>`
+          : ''
+      }
+      ${p.isolated.has(m) ? '<p class="warn">Extend the grid with a power pole or solar array.</p>' : p.ratio < 1 && watts > 0 ? `<p class="warn">Power limited · ${Math.round(p.ratio * 100)}% speed. Add a solar array.</p>` : ''}
+      ${lanes(b, m)}
+      ${start ? `<button class="secondary wide connect" data-action="belt-from">${I('conveyor')} Connect output belt</button>` : ''}
+      ${upgradeButton(m)}
       <div class="row halves"><button class="secondary" data-action="switch">${I(m.active ? 'pause' : 'play')} ${m.active ? 'Pause' : 'Enable'}</button>
-      <button class="secondary" data-action="recycle" title="Recycle for a full refund">${I('recycle')} Recycle +${spend('alloy', cost)}</button></div>`;
+      <button class="secondary" data-action="recycle" title="Dismantle this machine and its connected belts">${I('recycle')} Dismantle +${spend('alloy', H.refund(m))}</button></div>`;
   }
   function updateEntity(s, m) {
-    if (!$('machine-progress') && !$('machine-status')) return;
-    $('machine-status').textContent = H.machineState(s, H.current(s), m);
+    if (m.kind === 'belt') {
+      const c = m.cargo;
+      $('lane-cargo').textContent = c.length + ' items';
+      $('lane-total').textContent = n(m.moved);
+      const stopped = c[0]?.p >= m.path.length - 1 - 1e-7;
+      const status = $('lane-state');
+      status.className = stopped ? 'warn' : 'good';
+      status.textContent = stopped
+        ? 'Backed up · Check the receiving machine.'
+        : c.length
+          ? 'Moving ' + name(c[0].item).toLowerCase() + ' to ' + H.title(H.endOf(H.current(s), m)) + '.'
+          : 'Waiting for cargo.';
+      return;
+    }
+    if (!$('machine-status')) return;
+    const state = H.machineState(s, H.current(s), m);
+    $('machine-status').textContent = state;
+    $('machine-status').parentNode.classList.toggle(
+      'needs-service',
+      !['Producing', 'Generating', 'Routing', 'Connected', 'Receiving', 'Supplying'].includes(state)
+    );
     if ($('machine-progress')) $('machine-progress').style.width = m.progress * 100 + '%';
+    if ($('input-stock')) $('input-stock').textContent = m.input + ' / ' + H.maxInput(m);
+    if ($('output-stock')) $('output-stock').textContent = m.output.length + ' / ' + H.maxOutput(m);
+    if ($('cycle-count')) $('cycle-count').textContent = n(m.cycles) + ' done';
   }
   function design(s, tab, locks = []) {
     const bp = s.blueprint,
@@ -340,7 +540,7 @@
       label = '';
     if (!built) {
       if (cost > s.stock.alloy) {
-        hint = 'Need ' + (cost - s.stock.alloy) + ' more alloy. Keep your foundry running.';
+        hint = 'Need ' + (cost - s.stock.alloy) + ' more alloy. Connect a press to storage.';
         button.disabled = true;
       } else if (errors.length > 1) hint = errors[1];
       else {
@@ -376,20 +576,31 @@
     setHTML('flight-hint', I(good ? 'check' : 'info') + hint);
   }
   function inventory(s) {
-    const p = H.power(s);
-    const row = (id, unit = '') =>
-      `<div class="stock-line">${item(id)} ${name(id)}<strong data-stock="${id}">${s.stock[id]}</strong>${unit}</div>`;
+    const p = H.power(s),
+      b = H.current(s);
+    const row = (id, moving = false) =>
+      `<div class="stock-line">${item(id)} ${name(id)}<strong ${moving ? 'data-process' : 'data-stock'}="${id}">${s.stock[id]}</strong></div>`;
+    const ids = [
+      'ore',
+      'ingot',
+      'alloy',
+      H.worlds[s.world].ore,
+      ...(s.world ? [H.fuels[s.world + 1].id] : ['rime', 'flare']),
+    ];
     return `<header>${I('station')}<h2>Shared inventory</h2>${close()}</header>
-      <p>All ${s.bases.length === 1 ? 'factories' : s.bases.length + ' outposts'} share supplies. Storage holds ${H.maxStock} of each item.</p>
-      <h3>Materials</h3>
-      <div class="stock-grid">${row('ore')}${row('alloy')}${s.bases.map((b) => row(H.worlds[b.id].ore)).join('')}</div>
-      <h3>Propellant · liters</h3>
+      <p>Belts deliver to the launchpad, command pod or a depot. Shared storage holds ${H.maxStock} of each item. Surplus is discarded.</p>
+      <h3>Stored materials</h3>
+      <div class="stock-grid">${row('ore')}${row('ingot')}${row('alloy')}${s.bases.map((base) => row(H.worlds[base.id].ore)).join('')}</div>
+      <h3>Stored propellant · liters</h3>
       <div class="stock-grid">${H.fuels
         .slice(0, s.reached + 2)
         .map((f) => row(f.id))
         .join('')}</div>
-      <div class="row details"><span>${H.worlds[s.world].name} power</span><b>${p.demand} / ${p.supply} MW</b></div>
-      <p class="${p.ratio < 1 ? 'warn' : 'good'}">${p.ratio < 1 ? 'Add a solar array. Output is at ' + Math.round(p.ratio * 100) + '%.' : 'The grid is running at full speed.'}</p>
+      <h3>In production · ${H.worlds[s.world].name}</h3>
+      <div class="stock-grid">${ids.map((id) => row(id, true)).join('')}</div>
+      <p>These items are still in machines or on the ${b.belts.length} local conveyors. Iron and mineral totals at the top include them.</p>
+      <div class="row details"><span>Local grid</span><b>${p.demand} / ${p.supply} MW</b></div>
+      <p class="${p.ratio < 1 || p.isolated.size ? 'warn' : 'good'}">${p.isolated.size ? p.isolated.size + ' out of range. Add a power pole.' : p.ratio < 1 ? 'Add a solar array. Output is at ' + Math.round(p.ratio * 100) + '%.' : 'The grid is running at full speed.'}</p>
       <button class="secondary wide" data-action="atlas">${I('planet')} View outposts</button>`;
   }
   function atlas(s) {
@@ -428,22 +639,32 @@
       [
         'miner',
         'Start with iron',
-        'Choose a cargo kit on Haven’s launch deck and launch the pod. Select a Miner and place it on orange iron. Put a Foundry beside it to make alloy for machines and rockets.',
+        'Launch the pod from Haven. Place a drill rig on orange iron. Put a smelter and a press on open squares. The mission card suggests each next step.',
+      ],
+      [
+        'belt',
+        'Connect the line',
+        'Choose Belt or press B. Pick the output, then the input. Tap empty ground to add bends. Switch Ground to Raised to cross another belt. Connect drill → smelter → press → launchpad. The press supplies alloy for machines and rockets.',
       ],
       [
         'refinery',
-        'Refine your fuel',
-        'Use a second Miner on blue ice and place a Refinery beside it. Ice yields Rime and Flare. Later worlds have different minerals.',
+        'Fill your tanks',
+        'On Verdant, connect a second drill on blue ice to a fuel plant. Belt the fuel to the pod, launchpad or a depot. Select the plant to choose a mix or make a single fuel.',
+      ],
+      [
+        'splitter',
+        'Branch and combine',
+        'Under More, a splitter shares one input between three outputs. A merger combines up to three inputs. Place either on a ground belt to split it in place. Inspect a machine to see its belts, buffers and rates. Upgrade faster lines to clear jams.',
+      ],
+      [
+        'depot',
+        'Use stored materials',
+        'Send finished products to the launchpad, pod or a depot. A second depot can feed stored iron, ingots or local minerals to machines. Choose its material before connecting a belt.',
       ],
       [
         'solar',
-        'Keep the factory running',
-        'A Solar array starts at 9 MW. A power shortage slows production. Connect matching machines edge to edge for a 50% speed bonus.',
-      ],
-      [
-        'pod',
-        'Manage your outpost',
-        'Select machines to upgrade, pause or recycle them for a full refund. All worlds share inventory, even while you fly.',
+        'Power the line',
+        'The pod and launchpad reach five squares. Power poles extend the grid. Solar arrays add supply. Low power slows all connected machines. Dismantling returns materials and cargo.',
       ],
       [
         'pod',
@@ -477,10 +698,14 @@
   function manual(page = 0) {
     const keys = [
       ['Move the astronaut', 'WASD or tap ground'],
+      ['Jump on a planet', 'Space'],
       ['Orbit camera', 'Drag'],
       ['Pan camera', 'Shift + drag or two fingers'],
       ['Zoom / recenter', 'Scroll, pinch / C'],
-      ['Build machines', '1 – 4'],
+      ['Build / rotate', '1 – 9 / Q'],
+      ['Belts / undo bend', 'B / Backspace'],
+      ['Helmet view / sprint', 'V / Shift'],
+      ['Use crosshair', 'E'],
       ['Rocket lab / map', 'R / G'],
       ['Inventory / manual', 'I / H'],
       ['Tech tree', 'K'],

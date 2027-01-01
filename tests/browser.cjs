@@ -67,13 +67,28 @@ async function test() {
         kind + ' not placed'
       );
     };
+    const port = (x, z) => '.port-label[data-x="' + x + '"][data-z="' + z + '"]';
+    const belt = async (x, z, x2, z2, via) => {
+      const s = await state(),
+        count = s.bases[s.world].belts.length;
+      await click('.tool[data-action=belt]');
+      await click(port(x, z));
+      if (via) await point(...via);
+      await click(port(x2, z2));
+      const base = (await state()).bases[s.world];
+      assert.equal(base.belts.length, count + 1, 'Belt did not connect');
+      const lane = base.belts.at(-1);
+      assert.deepEqual(lane.path.at(0), { x, z });
+      assert.deepEqual(lane.path.at(-1), { x: x2, z: z2 });
+      if (via) assert.ok(lane.path.some((p) => p.x === via[0] && p.z === via[1]));
+    };
     const ready = async () =>
       page.waitForFunction(
         () =>
           !document.getElementById('flight-go')?.disabled &&
           document.getElementById('flight-go')?.textContent.trim().length,
         null,
-        { timeout: 40000 }
+        { timeout: 65000 }
       );
     const rocket = () => click('.rocket-tool');
     async function drop() {
@@ -123,12 +138,29 @@ async function test() {
       const before = await state();
       assert.equal(before.world, i);
       if (i === 0) {
+        await key('v');
+        await page.waitForSelector('body[data-camera=helmet] #reticle');
+        await key('Space');
+        await page.keyboard.down('d');
+        await wait(215);
+        await page.keyboard.up('d');
+        await click('[data-action=camera]');
+        await wait(520);
         await build('miner', -2, 2);
         await build('foundry', -1, 2);
+        await click('#objective [data-action=guide]');
+        await click(port(-1, 2));
+        assert.equal((await state()).bases[0].belts.length, 1);
+        await build('press', 0, 2);
+        await belt(-1, 2, 0, 2);
+        await belt(0, 2, 1, 0, [1, 2]);
       }
       const { x, z } = before.bases[i].nodes[1];
       await build('miner', x, z);
-      await build('refinery', x - Math.sign(x), z);
+      const processor = x - Math.sign(x);
+      await build('refinery', processor, z);
+      await belt(x, z, processor, z);
+      await belt(processor, z, 1, 0);
       if (i === 0) {
         await build('solar', -3, 0);
         await click('[data-action=tree]');
@@ -142,6 +174,28 @@ async function test() {
         await click('[data-action=upgrade]');
         assert.equal((await state()).bases[0].buildings[0].level, 2);
         await key('Escape');
+        await click('.activity[data-x="0"][data-z="2"]');
+        await click('[data-action=recipe][data-value=efficient]');
+        assert.equal((await state()).bases[0].buildings[2].recipe, 'efficient');
+        await click('[data-action=recipe][data-value=standard]');
+        await click('[data-action=lane]');
+        await click('[data-action=upgrade]');
+        assert.ok((await state()).bases[0].belts.some((l) => l.level === 2));
+        await key('Escape');
+        await click('[data-action=logistics]');
+        await click('.tool[data-kind=depot]');
+        await key('q');
+        await point(2, 1);
+        assert.equal((await state()).bases[0].buildings.at(-1).turn, 1);
+        await point(2, 1);
+        await click('[data-action=recipe][data-value=ore]');
+        await click('[data-action=belt-from]');
+        await click('[data-action=raise]');
+        assert.equal(await page.locator('[data-action=raise]').getAttribute('aria-pressed'), 'true');
+        await key('Escape');
+        await point(2, 1);
+        await click('[data-action=recycle]');
+        assert.equal((await state()).bases[0].buildings.length, 6);
         await click('#settings');
         await click('#overlay [data-action=help]');
         await click('[data-action=manual-page][data-value="1"]');
@@ -227,7 +281,9 @@ async function test() {
     await drop();
     const revisit = await state();
     assert.equal(revisit.world, 0);
-    assert.equal(revisit.bases[0].buildings.length, 5);
+    assert.equal(revisit.bases[0].buildings.length, 6);
+    assert.equal(revisit.bases[0].belts.length, 5);
+    assert.ok(revisit.bases[0].belts.every((l) => l.moved > 0));
     assert.equal(revisit.hops, 6);
     assert.deepEqual(revisit.research, ['drills']);
     await rocket();
@@ -284,12 +340,25 @@ async function test() {
     await page.tap('.tool[data-kind="miner"]');
     await page.tap('.deposit-label.recommend');
     assert.equal((await state()).bases[0].buildings[0].kind, 'miner');
+    for (let i = 0; i < 9; i++) {
+      await page.tap('[data-action=guide]');
+      await page.tap('.quick');
+    }
+    const touchBase = (await state()).bases[0];
+    assert.equal(touchBase.belts.length, 5);
+    assert.equal(touchBase.buildings.length, 5);
+    assert.equal(await page.locator('[data-stock=power]').innerText(), '12/12');
+    await page.tap('[data-action=logistics]');
+    await page.tap('.tool[data-kind=splitter]');
+    await key('Escape');
     await page.tap('.rocket-tool');
     await page.tap('[data-action=blend]');
     await wait(465);
     assert.ok(await page.locator('#flight-go').isVisible());
     noErrors();
-    console.log('Campaign, recovery, all technologies, shuttle, reset and touch controls passed.');
+    console.log(
+      'Camera, conveyors, recipes, campaign, recovery, all technologies, shuttle, reset and touch controls passed.'
+    );
   } finally {
     await browser.close();
   }

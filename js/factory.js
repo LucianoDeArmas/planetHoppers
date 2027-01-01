@@ -1,4 +1,4 @@
-/* Powered machines, mineral clusters, animated freight and automatic connections. */
+/* Powered machines, mineral clusters, animated freight and conveyor routes. */
 (function (root) {
   'use strict';
   const {
@@ -13,25 +13,152 @@
     cyl,
     ball,
     rock,
-    torus,
     rod,
     tube,
-    plane,
     glow,
     unlit,
     batch,
     shadow,
   } = Art;
-  const paint = { miner: 0xff9a17, foundry: 0xf76637, refinery: 0x17c9c4, solar: 0x5a99fa };
-  function base(g, color) {
-    shadow(g, 4.08, 4.08);
-    box(g, 2.22, 0.193, 2.22, C.ink, 0, 0.146, 0);
-    box(g, 2.118, 0.15, 2.131, C.steel, 0, 0.299, 0);
-    for (const s of [-1, 1])
-      for (const j of [-1, 1]) {
-        box(g, 0.416, 0.293, 0.425, C.dark, s * 0.929, 0.239, j * 0.928);
-        box(g, 0.354, 0.091, 0.356, color, s * 0.939, 0.408, j * 0.932);
+  const paint = {
+    miner: 0xffac20,
+    foundry: 0xf65732,
+    press: 0xff7751,
+    refinery: 0x15bfbd,
+    solar: 0x579cff,
+    splitter: 0xfab534,
+    merger: 0x9d7cf8,
+    depot: 0x79df96,
+    relay: 0xffbd40,
+  };
+  const signs = [-1, 1];
+  const heights = {
+    miner: 3.4,
+    foundry: 3.5,
+    press: 3.2,
+    refinery: 3.2,
+    solar: 2.65,
+    splitter: 1.58,
+    merger: 1.58,
+    depot: 2.3,
+    relay: 4.3,
+    pod: 3.2,
+    pad: 1.47,
+  };
+  const socket = (m) => {
+    if (m.kind === 'pad') return [-1.19, 3.55, -1.021];
+    const a = ((m.turn || 0) * PI) / 2;
+    const r = m.kind === 'relay' ? 0 : m.kind === 'pod' ? 0.57 : 0.89;
+    return [r * (Math.cos(a) - Math.sin(a)), heights[m.kind], -r * (Math.sin(a) + Math.cos(a))];
+  };
+  function vent(g, x, y, z, w, n = 5) {
+    box(g, w + 0.1, 0.088 * n + 0.07, 0.071, C.dark, x, y, z);
+    for (let i = 0; i < n; i++) box(g, w, 0.038, 0.067, C.steel, x, y + (i - (n - 1) / 2) * 0.088, z + 0.044);
+  }
+  function stripes(g, w, x, y, z) {
+    box(g, w, 0.2, 0.056, C.gold, x, y, z);
+    for (let i = 0.13; i < w - 0.04; i += 0.24)
+      box(g, 0.107, 0.207, 0.04, C.black, x - w / 2 + i, y, z + 0.022).rotation.z = -0.42;
+  }
+  function base(g, k) {
+    const c = paint[k],
+      small = k === 'merger' || k === 'splitter';
+    const r = small ? 0.79 : 1;
+    shadow(g, 4.45 * r, 4.45 * r);
+    cyl(g, 1.32 * r, 1.36 * r, 0.26, C.dark, 0, 0.183, 0, 8).rotation.y = PI / 8;
+    cyl(g, 1.32 * r, 1.32 * r, 0.085, C.hull, 0, 0.34, 0, 8).rotation.y = PI / 8;
+    box(g, 1.76 * r, 0.62, 1.76 * r, C.ink, 0, 0.656, 0);
+    for (const i of signs)
+      for (const j of signs) {
+        const x = i * 0.88 * r,
+          z = j * 0.88 * r;
+        box(g, 0.416, 0.28, 0.406, C.dark, x, 0.14, z);
+        box(g, 0.34, 0.716, 0.34, c, x, 0.58, z);
+        box(g, 0.382, 0.126, 0.382, C.white, x, 0.923, z);
+        box(g, 0.189, 0.116, 0.071, C.ink, x, 0.516, z + j * 0.158);
       }
+  }
+  // All powered modules use a matching ceramic insulator with a luminescent cap.
+  function mast(g, h, x, z) {
+    cyl(g, 0.073, 0.102, h - 0.8, C.ink, x, (h + 0.8) / 2, z, 8);
+    for (let i = 0; i < 3; i++)
+      cyl(g, 0.138, 0.138, 0.074, i === 2 ? C.orange : C.steel, x, h - 0.32 + i * 0.121, z, 8);
+    cyl(g, 0.094, 0.094, 0.116, unlit(0xffec9e), x, h + 0.021, z, 8);
+  }
+  function miner(g, c) {
+    for (const s of signs) {
+      box(g, 0.376, 1.79, 0.58, C.ink, s * 0.796, 1.76, -0.13);
+      box(g, 0.286, 1.344, 0.546, c, s * 0.858, 1.835, 0.065);
+      box(g, 0.131, 1.35, 0.062, C.hull, s * 0.798, 1.795, 0.344);
+      rod(g, [s * 0.882, 0.958, 0.91], [s * 0.86, 2.204, -0.088], 0.095, C.white);
+      rod(g, [s * 0.882, 0.958, 0.91], [s * 0.872, 1.421, 0.538], 0.125, c);
+      box(g, 0.232, 0.21, 0.28, C.steel, s * 0.882, 1.012, 0.887);
+    }
+    cyl(g, 0.59, 0.693, 0.22, C.ink, 0, 1.041, 0.094, 12);
+    const drill = pivot(g, 0, 1.212, 0.094);
+    cyl(drill, 0.293, 0.2, 1.238, C.steel, 0, 0.517, 0, 10);
+    for (let j = 0; j < 4; j++) {
+      const blade = cyl(drill, 0.39, 0.493, 0.121, j % 2 ? C.white : c, 0, j * 0.238, 0, 8);
+      blade.rotation.z = 0.204;
+    }
+    batch(drill);
+    const roof = pivot(g, 0, 2.661, 0.038);
+    Art.round(roof, 2.279, 0.547, 1.169, 0.091, c, 0, 0, 0);
+    box(roof, 1.991, 0.161, 1.027, C.ink, 0, 0.33, 0);
+    box(roof, 1.24, 0.139, 0.662, C.white, 0, 0.466, 0);
+    vent(roof, 0, 0.024, 0.588, 0.76, 3);
+    cyl(roof, 0.443, 0.488, 0.427, C.ink, 0, -0.375, 0.064, 10);
+    for (const s of signs) box(roof, 0.298, 0.122, 0.09, 0xa6ffff, s * 0.782, 0.034, 0.591);
+    batch(roof);
+    box(g, 0.238, 0.79, 1.17, C.steel, 0, 1.42, -0.436);
+    return (t, on, m) => {
+      const travel = on ? 0.17 * Math.sin(TAU * m.progress) : 0;
+      roof.position.y = 2.66 + travel;
+      drill.position.y = 1.24 + travel;
+      if (on) drill.rotation.y = m.progress * 4 * TAU;
+    };
+  }
+  function foundry(g, c) {
+    const hot = unlit(0xff9c38);
+    box(g, 1.92, 0.21, 1.89, C.ink, 0, 1.052, 0);
+    cyl(g, 0.845, 0.944, 1.175, c, -0.16, 1.794, 0.018, 10);
+    for (const y of [1.237, 2.323]) cyl(g, 0.974, 0.974, 0.174, C.dark, -0.16, y, 0.018, 10);
+    cyl(g, 0.465, 0.888, 0.432, C.hull, -0.16, 2.582, 0.018, 10);
+    cyl(g, 0.411, 0.411, 0.296, C.ink, -0.16, 2.91, 0.018, 10);
+    cyl(g, 0.343, 0.343, 0.034, hot, -0.16, 3.06, 0.018, 10);
+    const light = glow(g, 0xff6831, 2.867, -0.16, 3.166, 0.014, 0.82);
+    box(g, 1.067, 0.79, 0.474, C.ink, -0.16, 1.807, 0.775);
+    box(g, 0.848, 0.461, 0.044, hot, -0.16, 1.811, 1.02);
+    for (let j = 0; j < 3; j++) box(g, 0.075, 0.512, 0.071, C.black, -0.457 + j * 0.298, 1.806, 1.069);
+    const spark = glow(g, 0xff6c22, 1.85, -0.16, 1.822, 1.169, 0.78);
+    for (const [x, z, h] of [
+      [0.918, 0.474, 2.64],
+      [0.78, -0.221, 3.31],
+    ]) {
+      cyl(g, 0.161, 0.256, h - 1, C.steel, x, (1 + h) / 2, z, 10);
+      for (const [dy, color] of [
+        [0.084, C.ink],
+        [0.29, c],
+        [0.47, C.white],
+      ])
+        cyl(g, 0.209, 0.209, 0.174, color, x, h - dy, z, 10);
+    }
+    tube(
+      g,
+      [
+        [-0.97, 1.001, 0.717],
+        [-1.139, 1.87, 0.456],
+        [-0.976, 2.139, 0.255],
+        [-0.51, 2.188, 0.205],
+      ],
+      0.095,
+      C.gold,
+      10
+    );
+    return (t, on) => {
+      spark.visible = light.visible = on;
+      light.scale.setScalar(2.417 + Math.sin(17 * t) * 0.31);
+    };
   }
   function deposit(parent, item, seed = 1) {
     const g = group(parent),
@@ -79,223 +206,407 @@
     batch(g);
     return g;
   }
-  function miner(g) {
-    const paint = 0xffa52a;
-    for (const x of [-0.792, 0.792]) {
-      box(g, 0.414, 1.633, 0.774, C.ink, x, 1.167, -0.2);
-      box(g, 0.235, 1.338, 0.788, C.hull, x, 1.167, -0.197);
-      box(g, 0.476, 0.572, 0.892, paint, x, 0.617, -0.197);
-      cyl(g, 0.075, 0.087, 1.614, C.steel, x, 1.284, 0.301, 10);
-      for (let j = 0; j < 4; j++) box(g, 0.297, 0.065, 0.089, C.ink, x, 0.484 + j * 0.108, 0.257);
-      rod(g, [x, 0.431, 0.842], [x, 1.27, 0.168], 0.099, C.steel, 8);
+  function press(g, c) {
+    for (const s of signs) {
+      box(g, 0.391, 1.69, 1.11, C.ink, s * 0.851, 1.782, -0.147);
+      box(g, 0.245, 1.341, 0.394, C.steel, s * 0.85, 1.779, 0.488);
+      box(g, 0.226, 1.45, 0.111, C.hull, s * 0.85, 1.744, 0.707);
+      box(g, 0.224, 0.149, 1.43, c, s * 1.019, 1.582, -0.063);
     }
-    box(g, 2.181, 0.387, 1.187, paint, 0, 2.114, -0.135);
-    box(g, 1.783, 0.172, 0.971, C.ink, 0, 2.35, -0.135);
-    for (let j = -2; j < 3; j++)
-      box(g, 0.147, 0.216, 0.137, C.ink, 0.254 * j, 2.1, 0.419).rotation.z = -0.395;
-    cyl(g, 0.443, 0.531, 0.35, C.steel, 0, 2.528, 0, 12);
-    cyl(g, 0.294, 0.34, 0.194, C.ink, 0, 2.792, 0, 12);
-    const shaft = pivot(g, 0, 1.195, 0.146);
-    cyl(shaft, 0.169, 0.182, 1.971, C.steel, 0, 0.289, 0, 12);
-    cyl(shaft, 0.402, 0.367, 0.285, C.ink, 0, 0.3, 0, 10);
-    cyl(shaft, 0.452, 0.201, 0.695, 0xa5b3ca, 0, -0.274, 0, 10);
-    for (let i = 0; i < 4; i++) {
-      const tooth = group(shaft);
-      tooth.rotation.y = (PI / 2) * i;
-      box(tooth, 0.197, 0.54, 0.24, paint, 0, -0.286, 0.343).rotation.set(0.29, 0, 0.26);
-    }
-    batch(shaft);
-    return (t, on) => {
-      if (on) {
-        shaft.position.y = 1.145 + Math.sin(t * 4.3) * 0.19;
-        shaft.rotation.y = t * 6.74;
-      }
+    box(g, 1.628, 0.176, 1.791, C.hull, 0, 1.093, 0);
+    Art.round(g, 2.31, 0.512, 1.623, 0.087, c, 0, 2.578, -0.018);
+    stripes(g, 1.313, 0, 2.608, 0.809);
+    box(g, 1.593, 0.195, 1.201, C.dark, 0, 2.866, 0.032);
+    for (let j = 0; j < 6; j++) box(g, 0.125, 0.113, 0.882, C.steel, -0.619 + j * 0.248, 2.97, 0.032);
+    const head = pivot(g);
+    cyl(head, 0.349, 0.387, 0.924, C.steel, 0, 0.478, 0.081, 12);
+    box(head, 1.29, 0.394, 1.512, 0xffb338, 0, 0.111, 0.037);
+    box(head, 1.232, 0.112, 1.359, C.dark, 0, -0.118, 0.037);
+    batch(head);
+    const light = glow(g, 0xffcc65, 1.47, 0, 1.205, 0.58);
+    return (t, on, m) => {
+      const force = on ? Math.pow(Math.sin(PI * m.progress), 6) : 0;
+      head.position.y = 1.984 - force * 0.627;
+      light.visible = force > 0.927;
     };
   }
-  function foundry(g) {
-    for (const s of [-1, 1]) {
-      const pipe = group(g, 0.68 * s, 0, -0.632);
-      cyl(pipe, 0.27, 0.348, 1.388, C.dark, 0, 1.04, 0, 12);
-      cyl(pipe, 0.222, 0.256, 0.88, C.hull, 0, 2.037, 0, 12);
-      cyl(pipe, 0.295, 0.295, 0.197, C.ink, 0, 2.479, 0, 12);
-      cyl(pipe, 0.228, 0.228, 0.153, C.orange, 0, 2.188, 0, 12);
-      cyl(pipe, 0.192, 0.189, 0.028, C.black, 0, 2.595, 0, 12);
+  function refinery(g, c, m, id) {
+    const secondary = id ? new T.Color(Hop.fuels[id + 1].color).getHex() : C.orange;
+    box(g, 2.156, 0.272, 1.99, c, 0, 1.036, 0);
+    for (const s of signs) {
+      const x = s * 0.542,
+        y = 1.826,
+        z = s * 0.204;
+      const color = s > 0 ? c : secondary;
+      cyl(g, 0.473, 0.473, 1.369, C.white, x, y, z, 16);
+      ball(g, 0.473, 0.364, 0.473, color, x, y + 0.677, z, 14);
+      cyl(g, 0.502, 0.502, 0.385, color, x, y - 0.029, z, 16);
+      for (const dy of [-0.558, 0.589]) cyl(g, 0.492, 0.492, 0.106, C.ink, x, y + dy, z, 16);
+      cyl(g, 0.175, 0.175, 0.188, C.blue, x, y + 1.069, z, 10);
       tube(
         g,
         [
-          [s * 0.645, 1.452, -0.629],
-          [s * 0.916, 1.437, -0.09],
-          [s * 0.922, 0.766, 0.267],
-          [s * 0.712, 0.69, 0.438],
+          [x, 2.811, z],
+          [x, 3.071, z],
+          [0, 3.085, 0],
+          [0, 2.827, -0.066],
         ],
-        0.084,
-        C.hull,
-        9
+        0.078,
+        C.steel,
+        12
+      );
+      tube(
+        g,
+        [
+          [x, 1.385, z + 0.303],
+          [x, 1.379, 0.894],
+          [s * 0.302, 1.282, 0.989],
+          [s * 0.235, 1.107, 0.993],
+        ],
+        0.081,
+        C.ink,
+        10
       );
     }
-    cyl(g, 0.849, 0.885, 1.135, 0xe2552d, 0, 0.947, 0.16, 12);
-    cyl(g, 0.891, 0.902, 0.237, C.ink, 0, 0.535, 0.16, 12);
-    cyl(g, 0.903, 0.9, 0.195, C.steel, 0, 1.487, 0.16, 12);
-    cyl(g, 0.647, 0.84, 0.37, C.ink, 0, 1.702, 0.16, 12);
-    cyl(g, 0.61, 0.686, 0.218, C.orange, 0, 1.931, 0.16, 12);
-    cyl(g, 0.57, 0.571, 0.051, C.dark, 0, 2.047, 0.16, 12);
-    box(g, 1.125, 0.672, 0.319, C.dark, 0, 0.919, 0.909);
-    box(g, 0.902, 0.416, 0.188, C.black, 0, 0.913, 1.003);
-    const melt = pivot(g);
-    box(melt, 0.847, 0.334, 0.036, unlit(0xff951c), 0, 0.921, 1.102);
-    for (let j = 0; j < 4; j++) box(g, 0.079, 0.513, 0.071, C.ink, j * 0.2 - 0.306, 0.932, 1.142);
-    cyl(melt, 0.479, 0.483, 0.055, unlit(0xffac2b), 0, 2.08, 0.16, 12);
-    const light = glow(melt, 0xff9738, 2.68, 0, 2.176, 0.24, 0.71);
-    glow(melt, 0xff7318, 1.854, 0, 0.912, 1.235, 0.89);
-    const smoke = pivot(g);
-    for (let i = 0; i < 5; i++) {
-      const m = rock(smoke, 0.11, 0.11, 0.11, i % 2 ? 0x95a5b3 : 0xc8d3d6, 0, 0, 0);
-      m.castShadow = false;
-    }
-    return (t, on) => {
-      melt.visible = smoke.visible = on;
-      if (!on) return;
-      light.scale.setScalar(2.35 + 0.245 * Math.sin(t * 8.22));
-      smoke.children.forEach((m, i) => {
-        const f = (t * 0.544 + i * 0.21) % 1;
-        m.scale.setScalar((0.119 + 0.196 * f) * Math.min(1, 5 * (1 - f)));
-        m.position.set(
-          (i % 2 ? 0.672 : -0.672) + f * f * 0.46,
-          2.545 + f * 1.464,
-          -0.623 + Math.sin(i + t) * 0.085
-        );
-      });
-    };
-  }
-  function refinery(g, id) {
-    const color = new T.Color(Hop.fuels[id === 0 ? 0 : id + 1].color);
-    for (let j = 0; j < 2; j++) {
-      const x = j === 0 ? -0.456 : 0.456,
-        z = j === 0 ? 0.233 : -0.196;
-      const tower = group(g, x, 0, z);
-      const h = 1.21 + j * 0.549;
-      cyl(tower, 0.488, 0.523, 0.393, C.ink, 0, 0.575, 0, 16);
-      cyl(tower, 0.414, 0.44, h, C.hull, 0, 0.718 + h / 2, 0, 16);
-      cyl(tower, 0.448, 0.46, h * 0.69, 0x207083, 0, 0.753 + h / 2, 0, 16);
-      const c = j > 0 && id === 0 ? 0xff9631 : color.getHex();
-      cyl(tower, 0.462, 0.462, h * 0.523, c, 0, 0.68 + h / 2, 0, 16);
-      for (let i = 0; i < 4; i++) {
-        const p = group(tower);
-        p.rotation.y = (PI / 2) * i + 0.61;
-        box(p, 0.079, h + 0.044, 0.125, C.white, 0, 0.72 + h / 2, 0.441);
-      }
-      cyl(tower, 0.486, 0.479, 0.167, C.dark, 0, 0.729 + h, 0, 16);
-      ball(tower, 0.423, 0.272, 0.42, C.white, 0, 0.836 + h, 0, 16);
-      cyl(tower, 0.216, 0.263, 0.159, 0x16a7a8, 0, 1.074 + h, 0, 12);
-      for (let i = 0; i < 4; i++) box(tower, 0.173, 0.047, 0.067, C.white, 0, 0.976 + i * 0.118, 0.449);
-    }
-    tube(
-      g,
-      [
-        [-0.46, 1.86, 0.23],
-        [-0.4, 2.617, 0.23],
-        [-0.15, 2.78, 0.23],
-        [0.4, 2.817, -0.199],
-        [0.447, 2.5, -0.199],
-      ],
-      0.083,
-      C.steel,
-      16
-    );
-    tube(
-      g,
-      [
-        [0.58, 0.903, -0.165],
-        [0.894, 1.26, 0.046],
-        [0.897, 1.106, 0.724],
-        [0.604, 0.732, 0.844],
-      ],
-      0.108,
-      0x24c4ae,
-      12
-    );
-    box(g, 0.718, 0.579, 0.568, C.dark, 0.477, 0.683, 0.751);
-    box(g, 0.51, 0.257, 0.089, 0x11c4ac, 0.477, 0.698, 1.045);
-    const fan = pivot(g, 0.484, 1.012, 0.706);
-    cyl(fan, 0.236, 0.218, 0.081, C.ink, 0, 0, 0, 12);
-    for (let i = 0; i < 3; i++) box(fan, 0.36, 0.057, 0.069, C.hull, 0, 0.044, 0).rotation.y = (i * PI) / 3;
+    const gauge = group(g, -0.51, 1.805, 0.67);
+    box(gauge, 0.554, 1.009, 0.375, C.ink);
+    for (let i = 0; i < 3; i++) box(gauge, 0.327, 0.105, 0.042, C.cyan, 0, i * 0.231 - 0.24, 0.206);
+    const fan = pivot(g, -0.518, 2.475, 0.458);
+    cyl(fan, 0.283, 0.283, 0.187, C.dark, 0, 0, 0, 12).rotation.x = PI / 2;
+    for (let i = 0; i < 3; i++) box(fan, 0.472, 0.067, 0.067, C.hull, 0, 0, 0.101).rotation.z = (i * PI) / 3;
     batch(fan);
-    const light = glow(g, color.getHex(), 1.896, -0.43, 1.263, 0.673, 0.37);
     return (t, on) => {
-      light.visible = on;
-      if (on) fan.rotation.y = t * 9;
+      if (on) fan.rotation.z = t * 3;
     };
   }
-  function solar(g) {
-    cyl(g, 0.498, 0.727, 0.323, C.steel, 0, 0.518, 0, 12);
-    cyl(g, 0.242, 0.26, 0.994, C.hull, 0, 1.083, 0, 12);
-    cyl(g, 0.284, 0.284, 0.185, C.gold, 0, 1.214, 0, 12);
-    const swivel = pivot(g, 0, 1.426, 0);
-    const surface = group(swivel);
-    surface.rotation.x = -1.045;
-    for (const z of [-0.26, 0.26]) rod(surface, [0, 0, -0.136], [z * 4, 0, -0.136], 0.11, C.steel);
-    for (const x of [-0.704, 0.704])
-      for (const y of [-0.519, 0.519]) Photovoltaic(surface, x, y, 0.003, 1.273, 0.913);
-    batch(surface);
+  function solar(g, c) {
+    cyl(g, 0.29, 0.467, 0.93, C.ink, 0, 1.157, 0, 10);
+    const array = pivot(g, 0, 1.88, 0);
+    for (const s of signs) {
+      box(array, 1.493, 0.171, 1.951, C.hull, s * 0.807, 0, 0);
+      box(array, 1.436, 0.089, 1.851, C.dark, s * 0.808, 0.098, 0);
+      for (let i = 0; i < 3; i++)
+        for (let j = 0; j < 4; j++)
+          box(
+            array,
+            0.424,
+            0.043,
+            0.403,
+            (i + j) % 3 ? 0x245cc4 : 0x2178e5,
+            s * (0.345 + i * 0.463),
+            0.16,
+            (j - 1.5) * 0.453
+          );
+      box(array, 0.172, 0.224, 0.37, c, s * 1.477, -0.053, 0);
+    }
+    cyl(array, 0.182, 0.182, 2.93, C.steel, 0, -0.147, 0, 10).rotation.z = PI / 2;
+    batch(array);
     return (t, on) => {
-      if (on) swivel.rotation.y = 0.17 * Math.sin(t * 0.212) - 0.15;
+      array.rotation.x = on ? 0.52 + Math.sin(t * 0.176) * 0.149 : 0.12;
     };
   }
+  function hub(g, c, m) {
+    const split = m.kind === 'splitter';
+    cyl(g, 1.184, 1.062, 0.296, c, 0, 1.084, 0, 8).rotation.y = PI / 8;
+    cyl(g, 0.962, 1.073, 0.187, C.ink, 0, 1.308, 0, 8).rotation.y = PI / 8;
+    const line = group(g, 0, 1.423, 0);
+    line.rotation.y = split ? 0 : PI;
+    const arrow = (x, z, angle) => {
+      const a = group(line, x, 0, z);
+      a.rotation.y = angle;
+      for (const s of signs)
+        box(a, 0.313, 0.046, 0.116, C.white, s * 0.099, 0, 0.081).rotation.y = -s * 0.706;
+    };
+    box(line, 0.119, 0.045, 1.1, c, 0, 0, 0.048);
+    for (const s of signs) {
+      const branch = group(line, s * 0.228, 0, -0.162);
+      box(branch, 0.594, 0.045, 0.12, c, 0, 0, 0).rotation.y = s * 0.651;
+      if (split) arrow(s * 0.488, -0.368, -s * 0.951);
+    }
+    arrow(0, -0.676, 0);
+    if (!split) for (const s of signs) box(line, 0.124, 0.045, 0.149, C.white, s * 0.528, 0, -0.413);
+  }
+  function depot(g, c) {
+    box(g, 2.25, 1.149, 1.897, 0x308781, 0, 1.514, 0);
+    box(g, 2.303, 0.193, 2.091, C.white, 0, 2.137, 0);
+    for (const s of signs) {
+      box(g, 0.21, 1.111, 0.187, c, s * 0.941, 1.556, 0.974);
+      for (let j = 0; j < 5; j++) box(g, 0.087, 0.913, 0.149, c, s * 1.142, 1.495, (j - 2) * 0.322);
+    }
+    vent(g, 0, 1.55, 0.943, 1.455, 8);
+    stripes(g, 1.214, 0, 2.114, 1.051);
+    for (let i = 0; i < 5; i++) box(g, 1.736, 0.051, 0.125, C.steel, 0, 2.249, (i - 2) * 0.316);
+  }
+  function relay(g, c) {
+    shadow(g, 2.673, 2.673);
+    for (const [h, y, r, t] of [
+      [0.26, 0.13, 0.784, C.ink],
+      [0.592, 0.526, 0.417, c],
+      [2.741, 2.012, 0.134, C.steel],
+      [1.31, 1.211, 0.188, C.white],
+    ]) {
+      cyl(g, r * 0.837, r, h, t, 0, y, 0, 8);
+    }
+    box(g, 1.679, 0.192, 0.216, c, 0, 3.48, 0);
+    for (const s of signs) {
+      rod(g, [0, 2.812, 0], [s * 0.695, 3.471, 0], 0.074, C.ink);
+      cyl(g, 0.161, 0.164, 0.24, C.dark, s * 0.709, 3.676, 0, 8);
+      cyl(g, 0.114, 0.114, 0.111, C.gold, s * 0.709, 3.865, 0, 8);
+    }
+  }
+  const models = { miner, foundry, press, refinery, solar, merger: hub, splitter: hub, depot, relay };
   function machine(parent, m, id = 0) {
     const g = group(parent),
-      color = paint[m.kind];
-    base(g, color);
-    const work = { miner, foundry, refinery, solar }[m.kind](g, id);
-    const beacon = group(g, -0.91, 0.586, 0.902);
-    cyl(beacon, 0.107, 0.114, 0.371, C.dark, 0, 0, 0, 8);
-    const led = ball(beacon, 0.108, 0.098, 0.108, unlit(0x6affbc), 0, 0.203, 0, 10);
-    for (let i = 1; i < m.level; i++)
-      box(g, 0.222, 0.096, 0.078, C.gold, (i - 1) * 0.301 - 0.149, 0.27, 1.098);
+      k = m.kind,
+      c = paint[k];
+    g.rotation.y = (PI / 2) * (m.turn || 0);
+    if (k !== 'relay') base(g, k);
+    const animate = models[k](g, c, m, id);
+    if (Hop.machines[k].power || k === 'relay')
+      mast(g, heights[k], k === 'relay' ? 0 : 0.89, k === 'relay' ? 0 : -0.89);
+    if (m.level > 1)
+      for (let j = 0; j < m.level; j++) box(g, 0.142, 0.138, 0.115, C.gold, (j - 1) * 0.215, 0.868, 1.029);
     batch(g);
-    return {
-      g,
-      animate(t, on) {
-        led.material = unlit(!m.active ? 0xf2573b : on ? 0x51ffb9 : 0xffc04a);
-        work(t, on);
-      },
-    };
+    return { g, animate: animate || (() => {}) };
   }
-  function conveyor(parent, from, to, tile) {
-    const g = group(parent, from.x * tile, 0, from.z * tile);
-    g.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
-    const length = tile - 1.744;
-    box(g, 0.791, 0.27, length, C.ink, 0, 0.311, tile / 2);
-    box(g, 0.603, 0.227, length, 0x4d5a70, 0, 0.36, tile / 2);
-    for (const x of [-0.349, 0.349]) {
-      box(g, 0.094, 0.155, length, C.gold, x, 0.528, tile / 2);
-      for (const z of [-0.53, 0.53]) box(g, 0.1, 0.284, 0.099, C.steel, x, 0.184, tile / 2 + z);
+  // Cargo models are shared across lanes. Each slot is reused when the next item arrives.
+  const cargoModels = new Map();
+  function cargoModel(item) {
+    if (cargoModels.has(item)) return cargoModels.get(item);
+    const g = group(),
+      col = new T.Color(Hop.items[item].color).getHex();
+    if (Hop.items[item].speed) {
+      cyl(g, 0.321, 0.321, 0.564, col, 0, 0.296, 0, 10);
+      for (const y of [0.082, 0.566]) cyl(g, 0.336, 0.336, 0.096, C.ink, 0, y, 0, 10);
+      cyl(g, 0.197, 0.197, 0.099, C.hull, 0, 0.646, 0, 10);
+      cyl(g, 0.141, 0.141, 0.051, col, 0, 0.715, 0, 10);
+      box(g, 0.214, 0.233, 0.649, C.white, 0, 0.312, 0);
+    } else if (item === 'ingot' || item === 'alloy') {
+      const layers = item === 'ingot' ? 1 : 2;
+      for (let j = 0; j < layers; j++)
+        for (const s of signs) {
+          const y = j * 0.186 + 0.093;
+          box(g, 0.304, 0.167, 0.706, col, s * 0.165, y, 0);
+          box(g, 0.213, 0.028, 0.613, C.white, s * 0.165, y + 0.084, 0);
+        }
+      if (layers === 2) box(g, 0.686, 0.384, 0.142, C.blue, 0, 0.191, 0);
+    } else if (item === 'ore') {
+      rock(g, 0.394, 0.32, 0.357, col, 0, 0.253, 0);
+      rock(g, 0.191, 0.196, 0.237, 0xcf7351, 0.207, 0.214, 0.153);
+      rock(g, 0.25, 0.198, 0.255, 0xffca91, -0.07, 0.439, -0.071);
+    } else {
+      for (const s of signs) {
+        const c = group(g, s * 0.123, 0.22, 0.022);
+        c.rotation.z = -s * 0.35;
+        cyl(c, 0.176, 0.241, 0.385, col, 0, 0, 0, 5);
+        cyl(c, 0.008, 0.178, s === 1 ? 0.276 : 0.46, col, 0, s === 1 ? 0.325 : 0.419, 0, 5);
+      }
+      rock(g, 0.162, 0.17, 0.177, C.white, -0.129, 0.166, 0.201);
     }
-    for (let i = 0; i < 8; i++) box(g, 0.629, 0.062, 0.043, C.steel, 0, 0.479, 0.988 + i * 0.203);
-    const ore = pivot(g);
-    rock(ore, 0.197, 0.184, 0.219, Hop.items[from.source].color, 0, 0, 0);
+    const model = batch(g);
+    model.geometry.userData.local = false;
+    cargoModels.set(item, model);
+    return model;
+  }
+  function docking(g, z, side, trim) {
+    const dock = group(g, 0, 0, z);
+    dock.rotation.y = side < 0 ? PI : 0;
+    box(dock, 1.327, 0.851, 0.231, C.ink, 0, 0.906, 0);
+    box(dock, 1.022, 0.676, 0.078, C.black, 0, 0.928, 0.144);
+    for (const s of signs) box(dock, 0.161, 0.709, 0.265, trim, s * 0.61, 0.879, 0.096);
+    box(dock, 1.34, 0.137, 0.318, C.white, 0, 1.309, 0.069);
+    box(dock, 0.79, 0.078, 0.044, trim, 0, 1.303, 0.238);
+  }
+  // The preview, track mesh and individual cargo share one distance-to-pose function.
+  function trackPose(path, tile, raised, p) {
+    const end = path.length - 1,
+      i = Math.min(end - 1, Math.floor(p));
+    const a = path[i],
+      b = path[i + 1],
+      corner = Math.round(p),
+      radius = 0.275;
+    let dx = b.x - a.x,
+      dz = b.z - a.z;
+    let x = a.x + dx * (p - i),
+      z = a.z + dz * (p - i);
+    if (corner > 0 && corner < end && Math.abs(corner - p) < radius) {
+      const v = path[corner],
+        before = path[corner - 1],
+        next = path[corner + 1];
+      const ax = v.x - before.x,
+        az = v.z - before.z,
+        bx = next.x - v.x,
+        bz = next.z - v.z;
+      if (ax !== bx || az !== bz) {
+        const angle = ((p - corner + radius) * PI) / (4 * radius),
+          s = Math.sin(angle),
+          c = Math.cos(angle);
+        x = v.x + radius * (ax * (s - 1) + bx * (1 - c));
+        z = v.z + radius * (az * (s - 1) + bz * (1 - c));
+        dx = ax * c + bx * s;
+        dz = az * c + bz * s;
+      }
+    }
+    const distance = Math.min(p, end - p),
+      incline = raised && end > 1;
+    const u = incline ? Hop.clamp((distance - 0.3) / 0.416, 0, 1) : 0;
+    const slope = u > 0 && u < 1 ? ((p < end * 0.5 ? 1 : -1) * 1.728) / (0.416 * tile) : 0;
     return {
-      g,
-      animate(t, on) {
-        ore.visible = on;
-        ore.position.set(0, 0.657, 0.915 + ((t * 0.721) % 1) * length);
-      },
+      x: x * tile,
+      y: 0.6 + u * 1.728,
+      z: z * tile,
+      yaw: Math.atan2(dx, dz),
+      pitch: -Math.atan(slope),
     };
   }
-  function drone(parent) {
+  // Extrude a single stepped cross section along the rail. Sharing edge positions keeps bends watertight.
+  function trackBody(g, path, tile, raised, trim, ghost, icon) {
+    const end = path.length - 1,
+      border = icon ? 0 : 0.26;
+    const sections = [
+      [-0.637, -0.24, C.ink],
+      [-0.637, -0.162, C.hull],
+      [-0.637, 0.035, trim],
+      [-0.637, 0.104, trim],
+      [-0.489, 0.104, C.steel],
+      [-0.489, 0, 0x44576e],
+      [0.489, 0, C.steel],
+      [0.489, 0.104, trim],
+      [0.637, 0.104, trim],
+      [0.637, 0.035, C.hull],
+      [0.637, -0.162, C.ink],
+      [0.637, -0.24, C.dark],
+    ];
+    const points = [],
+      colors = [],
+      shades = sections.map((row) => new T.Color(row[2]));
+    const ring = (p) => {
+      const { x, y, z, yaw } = trackPose(path, tile, raised, p);
+      return sections.map(([w, h]) => [x + w * Math.cos(yaw), y + h, z - w * Math.sin(yaw)]);
+    };
+    const samples = [border, end - border];
+    for (let i = 1; i < end; i++) {
+      for (let j = -4; j <= 4; j++) samples.push(i + (j * 0.275) / 4);
+    }
+    if (raised && end > 1) samples.push(0.3, 0.716, end - 0.3, end - 0.716);
+    samples.sort((a, b) => a - b);
+    let prev = ring(samples[0]);
+    for (const p of samples.slice(1)) {
+      const next = ring(p);
+      for (let j = 0; j < sections.length; j++) {
+        const k = (j + 1) % sections.length;
+        points.push(...prev[j], ...next[j], ...next[k], ...prev[j], ...next[k], ...prev[k]);
+        const { r, g, b } = shades[j];
+        for (let n = 0; n < 6; n++) colors.push(r, g, b);
+      }
+      prev = next;
+    }
+    const geom = new T.BufferGeometry();
+    geom.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+    geom.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    geom.computeVertexNormals();
+    geom.userData.local = true;
+    const deck = Art.mesh(g, geom, ghost || C.snow);
+    if (ghost) deck.castShadow = false;
+    for (let i = 0; i < end; i++) {
+      const { x, y, z, yaw, pitch } = trackPose(path, tile, raised, i + 0.5);
+      const mark = group(g, x, y + 0.011, z);
+      mark.rotation.set(pitch, yaw, 0, 'YXZ');
+      for (const s of signs)
+        box(mark, 0.374, 0.028, 0.091, ghost ? unlit(0xeaffff) : trim, s * 0.131, 0.01, 0).rotation.y =
+          s * 0.59;
+    }
+    if (ghost) return;
+    for (let i = border + 0.09; i < end - border; i += 0.1) {
+      const { x, y, z, yaw, pitch } = trackPose(path, tile, raised, i);
+      box(g, 0.967, 0.014, 0.052, C.ink, x, y + 0.002, z).rotation.set(pitch, yaw, 0, 'YXZ');
+    }
+  }
+  function conveyor(parent, l, tile, icon = false) {
+    const g = group(parent),
+      trim = [C.gold, 0x59edee, 0xc9a8ff][l.level - 1],
+      path = l.path;
+    const end = path.length - 1;
+    trackBody(g, path, tile, l.raised, trim, null, icon);
+    if (!icon) {
+      for (const p of [0, end]) {
+        const { x, z, yaw } = trackPose(path, tile, l.raised, p);
+        const side = p === 0 ? 1 : -1;
+        const frame = group(g, x, 0, z);
+        frame.rotation.y = yaw;
+        docking(frame, 0.889 * side, side, side > 0 ? 0x67f7cc : 0x74caff);
+      }
+    }
+    for (let i = icon ? 0.5 : 1; i < end; i++) {
+      const { x, z, yaw } = trackPose(path, tile, l.raised, i);
+      const stand = group(g, x, 0, z);
+      stand.rotation.y = yaw;
+      if (l.raised) {
+        // Offset both feet to leave a full ground-level crossing below the trestle.
+        box(stand, 2.08, 0.182, 1.006, C.ink, 0, 2.013, -0.338);
+        for (const side of signs) {
+          const w = 0.966 * side;
+          box(stand, 0.206, 1.963, 0.23, C.hull, w, 1.022, -0.869);
+          box(stand, 0.27, 0.328, 0.342, trim, w, 0.335, -0.869);
+          box(stand, 0.449, 0.191, 0.429, C.ink, w, 0.095, -0.869);
+          rod(stand, [w, 1.118, -0.868], [w, 2.033, 0.037], 0.083, C.steel);
+        }
+      } else {
+        box(stand, 0.401, 0.379, 0.471, C.steel, 0, 0.211, 0);
+        box(stand, 0.799, 0.151, 0.663, C.ink, 0, 0.097, 0);
+      }
+    }
+    batch(g);
+    const slots = [];
+    function animate() {
+      let count = 0;
+      for (const c of l.cargo) {
+        if (!icon && (c.p < 0.212 || end - c.p < 0.212)) continue;
+        let slot = slots[count++];
+        if (!slot) {
+          slot = cargoModel(c.item).clone();
+          slots.push(slot);
+          g.add(slot);
+        }
+        slot.geometry = cargoModel(c.item).geometry;
+        slot.visible = true;
+        const pos = trackPose(path, tile, l.raised, c.p);
+        slot.position.set(pos.x, pos.y + 0.024, pos.z);
+        slot.rotation.set(pos.pitch, pos.yaw, 0, 'YXZ');
+      }
+      for (let i = count; i < slots.length; i++) slots[i].visible = false;
+    }
+    animate();
+    return { g, animate };
+  }
+  function cables(parent, wires, tile) {
     const g = group(parent);
-    box(g, 0.536, 0.233, 0.486, C.white, 0, 0, 0);
-    box(g, 0.58, 0.133, 0.39, C.orange, 0, 0.047, 0);
-    box(g, 0.371, 0.131, 0.082, C.ink, 0, -0.006, 0.238);
-    box(g, 0.201, 0.048, 0.071, unlit(C.cyan), 0, 0.001, 0.257);
-    for (const x of [-0.378, 0.378]) {
-      cyl(g, 0.176, 0.152, 0.224, C.ink, x, 0, 0, 12);
-      cyl(g, 0.177, 0.153, 0.067, C.hull, x, -0.015, 0, 12);
-      cyl(g, 0.12, 0.091, 0.09, unlit(C.cyan), x, -0.127, 0, 12);
+    const tip = (m) => {
+      const [x, y, z] = socket(m);
+      return [m.x * tile + x, y, m.z * tile + z];
+    };
+    const anchors = new Set();
+    for (const [a, b] of wires) {
+      const p = tip(a),
+        q = tip(b);
+      if (a === Hop.pod && !anchors.has(a)) {
+        anchors.add(a);
+        const stand = group(g, p[0], 0, p[2]);
+        cyl(stand, 0.071, 0.124, 0.96, C.ink, 0, 0.5, 0, 8);
+        mast(stand, p[1], 0, 0);
+      }
+      const sag = Math.min(0.822, Math.hypot(q[0] - p[0], q[2] - p[2]) * 0.061);
+      const mid = p.map((x, i) => (x + q[i]) * 0.5);
+      mid[1] -= sag;
+      tube(g, [p, mid, q], 0.026, 0x27394f, 12);
     }
-    box(g, 0.382, 0.293, 0.335, C.gold, 0, -0.272, 0);
-    box(g, 0.102, 0.295, 0.336, C.steel, 0, -0.272, 0);
-    batch(g);
+    batch(g, false, true);
     return g;
   }
-  root.Factory = { deposit, machine, conveyor, drone, paint };
+  function guide(parent, path, tile, mat, raised) {
+    const g = group(parent);
+    trackBody(g, path, tile, raised, C.cyan, mat, false);
+    return g;
+  }
+  root.Factory = { deposit, machine, conveyor, trackPose, cables, guide, paint, heights };
 })(window);

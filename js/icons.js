@@ -1,6 +1,11 @@
 (function (root) {
   'use strict';
   const glyphs = {
+    helmet:
+      '<path d="M3 15v-4a9 9 0 0 1 18 0v4l-3 4H6zM7 20v2h10v-2"/><rect x="6" y="7" width="12" height="8" rx="3"/><path d="M9 10h2"/>',
+    fork: '<path d="M12 21v-9m0 1 8-6m-8 6L4 7m11 0h5v5M4 12V7h5M12 9V2"/>',
+    conveyor:
+      '<rect x="2" y="13" width="20" height="7" rx="3.5"/><path d="M7 13V5h10v8m-5-8v3M6 16.5h.1m5.9 0h.1m5.9 0h.1"/>',
     atom: '<g stroke-width="1.55"><ellipse cx="12" cy="12" rx="11" ry="4.2"/><ellipse cx="12" cy="12" rx="11" ry="4.2" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="11" ry="4.2" transform="rotate(-60 12 12)"/></g><circle cx="12" cy="12" r="1.85" fill="currentColor" stroke="none"/>',
     rocket:
       '<path d="M9 15 6 12c2-5 8-10 15-10 0 7-5 13-10 15zM6 12l-4-1 4-4 5-1m0 11 1 5 4-4 1-6M7 17l-4 4m0-4-1 1m5 3-1 1"/><circle cx="15" cy="8" r="2"/>',

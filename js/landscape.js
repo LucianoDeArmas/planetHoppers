@@ -176,7 +176,7 @@
     };
   }
   function height(x, z) {
-    const d = Math.max(Math.abs(x) / 16.371, Math.abs(z) / 12.766);
+    const d = Math.max(Math.abs(x) / 23.64, Math.abs(z) / 16.93);
     const f = Math.min(1, Math.max(0, (d - 1) * 1.31));
     const v =
       0.68 * Math.sin(x * 0.26 + z * 0.08) +
@@ -197,7 +197,7 @@
     function tri(a, b, c) {
       const x = (a[0] + b[0] + c[0]) / 3,
         z = (a[2] + b[2] + c[2]) / 3;
-      const d = Math.max(Math.abs(x) / 16.5, Math.abs(z) / 12.85);
+      const d = Math.max(Math.abs(x) / 23.64, Math.abs(z) / 16.93);
       const pat =
         0.078 * Math.sin(x * 0.583 + z * 0.288) +
         0.074 * Math.cos(z * 0.83 - x * 0.231) +
@@ -381,12 +381,12 @@
       );
       shimmer.rotation.y = rnd() * 0.2;
     }
-    for (let i = 0; i < 370; i++) {
+    for (let i = 0; i < 486; i++) {
       const a = rnd() * TAU,
-        r = 13.4 + rnd() * 18.26;
+        r = 17.44 + rnd() * 21.46;
       const x = Math.cos(a) * r,
         z = Math.sin(a) * r;
-      const d = Math.max(Math.abs(x) / 16.3, Math.abs(z) / 12.807);
+      const d = Math.max(Math.abs(x) / 23.64, Math.abs(z) / 16.93);
       if (d < 1.025 || height(x, z) < -0.869) continue;
       const y = height(x, z) - 0.05;
       if (i % 3 === 0) tree(x, y, z, 0.34 + rnd() * 0.887);
@@ -398,10 +398,10 @@
       }
     }
     // Low vegetation and pebble flecks are deliberately sparse on the build grid.
-    for (let i = 0; i < 730; i++) {
-      const x = (rnd() - 0.5) * 43,
-        z = (rnd() - 0.5) * 34;
-      const d = Math.max(Math.abs(x) / 16, Math.abs(z) / 12.886);
+    for (let i = 0; i < 1099; i++) {
+      const x = (rnd() - 0.5) * 59,
+        z = (rnd() - 0.5) * 45;
+      const d = Math.max(Math.abs(x) / 23.64, Math.abs(z) / 16.93);
       const y = height(x, z);
       if (d < 0.98 && rnd() > 0.372) continue;
       if (id === 0 || id === 3 || id === 4) {

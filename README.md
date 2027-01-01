@@ -9,12 +9,22 @@ Open `index.html` in a current browser with WebGL enabled to play offline. Keep 
 ## Your first launch
 
 1. **Choose a cargo kit.** Builder starts with 24 alloy and 8 MW. Power gives you 20 alloy and 12 MW. Launch the pod from the station.
-2. **Make alloy.** Select a Miner and place it on orange iron. Put a Foundry on an adjacent square. A belt appears automatically and speeds processing by 50%.
-3. **Make fuel.** Put another Miner on blue ice and a Refinery next to it. Add a Solar array if your machines draw more power than the pod supplies.
-4. **Assemble your rocket.** Open Rocket lab and choose tank sections and booster pairs. The first flight to Cinder works with one tank, no side boosters, 60% Rime and 40% Flare.
-5. **Test and fly.** Check range, thrust and heat. Test burns cost nothing. Launch when the checks pass. During flight, hold Boost to heat the chamber and release to cool it. Time in the green band earns bonus alloy. Navigation is automatic.
+2. **Make alloy.** Place a drill rig on orange iron. Build a smelter and a press. Select **Belt** or press **B**, choose an output, then choose an input. Connect the drill to the smelter, the smelter to the press, and the press to the launchpad. Each connection is a separate conveyor.
+3. **Make fuel.** Belt a drill on blue ice into a fuel plant. Send the output to the launchpad, command pod or a depot. The plant starts with a blend of 6 Rime and 4 Flare per batch. You can also select one fuel in the plant.
+4. **Supply power.** Both starter lines need 12 MW together. If you brought the Builder kit, add a solar array. Power shortages slow connected equipment.
+5. **Assemble your rocket.** Open Rocket and choose tank sections and booster pairs. The first flight to Cinder works with one tank, no side boosters, 60% Rime and 40% Flare.
+6. **Test and fly.** Check range, thrust and heat. Test burns cost nothing. Launch when the checks pass. During flight, hold Boost to heat the chamber and release to cool it. Time in the green band earns bonus alloy. Navigation is automatic.
 
-Select a machine to inspect its production cycle, pause it, upgrade it or recycle it. The shared inventory connects every outpost. Edge-adjacent miners speed their matching processor. Other machines use drone delivery. Power shortages reduce output across that planet.
+Select the mission card for a suggested location or belt. Choose **Build here** to accept a spot or pick a different square yourself. When prompted for a belt, select the suggested destination to connect it.
+
+## Factory controls
+
+- **Route belts.** A free Mk 1 belt moves up to 150 items per factory minute. Click open squares to add bends before choosing an input. After picking the source, switch **Ground** to **Raised** to cross another belt. Switching heights clears bends. A crossing keeps both lanes independent.
+- **Expand.** Under **More**, a splitter shares one input across up to three outputs, skipping blocked lanes. A merger joins up to three belts. Place either directly on a ground belt to insert it. The input section keeps the original upgrade and the new output starts at Mk 1.
+- **Find bottlenecks.** Select a machine to see its recipe, buffer levels and nominal rates at current power. Switching recipes restarts the cycle. Select a connected belt to inspect the cargo and delivery count. A full input backs up the supply line. Upgrade a belt or machine for double speed at each tier.
+- **Use storage.** The launchpad, pod and receiving depots share inventory across worlds. Stored alloy and fuel are available for rockets. To return raw materials to production, set a disconnected depot to iron, ingots or a local mineral, then connect it to a processor. Each shared bin holds 999 units. Excess deliveries are discarded.
+- **Manage power.** The pod, launchpad and solar arrays supply machines up to five squares away. Power poles extend the grid. A disconnected machine stops. A connected machine slows down when demand exceeds supply.
+- **Rebuild.** Select a machine or belt to dismantle it. Removing a machine also removes its attached belts. Cargo and spent alloy return to storage up to the bin limit. The launchpad and command pod stay in place.
 
 ## Research and the tech tree
 
@@ -26,8 +36,8 @@ Select a technology to see its effect and cost. The arrow keys move between tech
 
 | Branch | Verdant · 6 RP | Cinder · 10 RP | Borealis · 14 RP |
 | --- | --- | --- | --- |
-| Industry | Deep drills mine 3 units per cycle | Arc furnaces produce 4 alloy from 2 iron | Recovery returns half the frame’s alloy on arrival |
-| Energy | Solar cells raise Mk 1 output to 15 MW | Catalysts cut refinery input to 2 minerals | Cryogenics cuts heat by 12 percentage points |
+| Industry | Deep drills mine 3 units per cycle | Hot forging produces 4 alloy from 2 ingots | Recovery returns half the frame’s alloy on arrival |
+| Energy | Solar cells raise Mk 1 output to 15 MW | Catalysts cut fuel plant input to 2 minerals | Cryogenics cuts heat by 12 percentage points |
 | Flight | Light hulls cut dry mass by 15% | Turbopumps add 15% thrust | Ion engines add 12% range |
 
 Follow each branch from left to right in this table. Reach Umbra and finish all three branches to research the **Shuttle network** for 18 RP. On the star map, choose **Shuttle** to visit a known outpost for free. Choose the planet itself to plan a rocket flight. Rockets are still needed to discover planets and return to Haven.
@@ -51,11 +61,18 @@ The game uses fictional propellants and a simplified rocket equation. Its range 
 | Action | Input |
 | --- | --- |
 | Move | WASD, arrow keys or tap open ground |
-| Orbit the camera or rotate the rocket in the lab | Drag |
+| Switch between overhead and first person | V or the helmet button |
+| Sprint / jump on a planet | Hold Shift / press Space |
+| Use the item at the crosshair | E |
+| Look around, orbit or rotate the rocket in the lab | Drag |
 | Pan | Shift-drag, middle mouse drag or two fingers |
 | Zoom | Wheel, pinch or + and − |
 | Center the view | C |
-| Miner, Foundry, Refinery, Solar array | 1, 2, 3, 4 |
+| Drill rig, smelter, press, fuel plant, solar array | 1, 2, 3, 4, 5 |
+| Splitter, merger, depot, power pole | 6, 7, 8, 9 or More |
+| Start a conveyor | B |
+| Rotate equipment or switch belt height | Q |
+| Undo a bend | Backspace or right-click |
 | Rocket lab | R or select the launchpad |
 | Tech tree | K or tap the atom in the top bar |
 | Star map | G or select the world name |
@@ -67,9 +84,11 @@ The game uses fictional propellants and a simplified rocket equation. Its range 
 
 Progress saves in this browser on this device. The live site and a local file have separate saves. Interrupted flights restore the pre-launch checkpoint. Factories run while the game is active and unpaused. The settings menu offers reduced motion, economy graphics and a confirmed save reset. Keep exploring after the return to Haven to revisit the factories you built.
 
+When you open an older save, the game keeps a backup in the same browser. It preserves your equipment, research and flight progress, adds presses, and routes conveyors where space permits. Check any line with a disconnected input or output after conversion.
+
 ## Development
 
-The game uses plain browser scripts. `js/sim.js` holds the simulation, research and flight rules. `js/game.js` handles controls, scene transitions and persistence. `js/hud.js` and `js/research.js` build the interface. The other scene and model files generate the 3D world at runtime.
+The game uses plain browser scripts. `js/logistics.js` simulates power, production and conveyors. `js/sim.js` holds the simulation, research and flight rules. `js/game.js` handles controls, scene transitions and persistence. `js/hud.js` and `js/research.js` build the interface. `js/factory.js` generates equipment, tracks and cargo. `js/surface.js` runs the surface cameras, movement and placement previews.
 
 With Node.js available, run `node --test tests/simulation.cjs` for simulation checks. The optional `node tests/browser.cjs` test uses Chrome and `playwright-core`. Set `PLAYWRIGHT_CORE` to the module directory if it is installed elsewhere. Set `GAME_URL` to run the same checks against a hosted build. It uses an isolated browser profile.
 

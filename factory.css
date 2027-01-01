@@ -1,0 +1,593 @@
+/* Production tools and inspection panels */
+.toolbelt.extras {
+  position: absolute;
+  bottom: calc(100% + 9px);
+  right: 14%;
+  display: none;
+  background: linear-gradient(155deg, #213f5bf9, #0b1d35fa);
+}
+#tools.expanded .extras {
+  display: flex;
+}
+.free-belt {
+  color: var(--ok);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.belt-tool {
+  background: linear-gradient(#26566699, #0b344477);
+  border-color: #56d0d546;
+}
+.more-tool .icon {
+  font-size: 28px;
+  color: #9ae7f5;
+  margin-block: 9px;
+}
+.more-tool {
+  background: linear-gradient(#36567a99, #173150a3);
+}
+.more-tool[aria-expanded='true'] {
+  border-color: #7bdbe9;
+  color: #a5f2ff;
+}
+#camera-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+#camera-tools .pair {
+  width: 41px;
+}
+.camera-switch {
+  position: relative;
+}
+.camera-switch kbd {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  font: 700 11px Barlow;
+  background: #18324b;
+  color: #b6deec;
+  border: 1px solid #42617a;
+  border-radius: 5px;
+}
+.camera-switch[aria-pressed='true'] {
+  background: #125960;
+  border-color: #77f7d8;
+  color: #adffec;
+}
+#reticle {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow:
+    0 0 0 1px #0830438c,
+    0 1px 5px #102933b0;
+}
+body[data-camera='helmet']:not(.show-panel) #reticle {
+  display: block;
+}
+body[data-camera='helmet'] #camera-tools .pair {
+  display: none;
+}
+#tools .tool .thumb {
+  max-width: 95%;
+}
+#tools .more-tool {
+  width: clamp(56px, 5.5vw, 83px);
+}
+.place-info {
+  background: #122a42f7;
+}
+.action-chip {
+  padding: 8px 11px;
+  border: 1px solid #7494b959;
+  background: #93bfe125;
+  min-height: 34px;
+  color: #e3f2ff;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  gap: 5px;
+  white-space: nowrap;
+}
+.action-chip:hover {
+  background: #4b6480;
+}
+.action-chip.quick {
+  background: #73eec2;
+  border-color: #bcf8dc;
+  color: #0c3743;
+}
+.action-chip.quick:hover {
+  background: #a8ffde;
+}
+.action-chip .icon {
+  font-size: 12px;
+}
+.place-info .i-conveyor {
+  font-size: 19px;
+  color: #7bf4d7;
+}
+.port-label {
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.map-label.in-port {
+  background: #10375e;
+  border-color: #85d2ff;
+  color: #d4ecff;
+}
+.map-label.out-port,
+.map-label.selected-port {
+  background: #133c40;
+  border-color: #57f1b6;
+  color: #ceffdf;
+}
+.map-label.port-label .icon {
+  color: inherit;
+}
+.map-label.selected-port {
+  opacity: 0.84;
+}
+.map-label.activity {
+  padding: 6px 5px;
+  border-radius: 7px;
+}
+.activity.offline .progress:before {
+  background: var(--error);
+}
+.needs-service .online {
+  background: #ffaf3b;
+  box-shadow: 0 0 9px #ee7f31;
+}
+.statusline.needs-service {
+  color: #ffd291;
+}
+#panel .buffers {
+  display: flex;
+  background: #08192c99;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 11px 0;
+}
+.buffers div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 0 12px;
+  flex: 1;
+}
+.buffers div + div {
+  border-left: 1px solid var(--line);
+}
+.buffers small,
+.buffers em {
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 1.13;
+}
+.buffers b {
+  font-size: 17px;
+}
+.buffers em {
+  font-style: normal;
+  color: var(--ice);
+}
+#panel .recipe {
+  gap: 8px;
+}
+#panel .modes button {
+  font-size: 14px;
+  padding: 9px 5px;
+}
+#panel .connect {
+  color: #9ef9de;
+  border-color: #5cf1c36b;
+}
+.lanes {
+  display: grid;
+  gap: 5px;
+}
+.lane,
+.endpoint {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #21425f66;
+  padding: 10px 11px;
+}
+.lane {
+  font-size: 15px;
+  justify-content: flex-start;
+  gap: 7px;
+}
+.lane small {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--dim);
+}
+.lane:hover,
+.endpoint:hover {
+  background: #20436a;
+  border-color: #8bd4eedb;
+}
+.lane .i-conveyor {
+  color: #88e0ff;
+  font-size: 18px;
+}
+.lane .i-right {
+  font-size: 12px;
+  color: var(--ice);
+}
+.endpoints {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+.endpoint {
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  font-size: 14px;
+  gap: 5px;
+}
+.endpoint .thumb {
+  width: 59px;
+  height: 54px;
+}
+.endpoints > .icon {
+  color: #82ecc2;
+}
+#panel:has(.buffers) > * + * {
+  margin-top: 12px;
+}
+#panel .halves:has([data-action='recycle']) button {
+  padding-inline: 6px;
+  font-size: 14px;
+}
+#panel .lanes + .connect {
+  margin-top: 7px;
+}
+
+@media (min-width: 750px) and (min-height: 591px) and (min-aspect-ratio: 94/100) {
+  #tools .tool {
+    width: clamp(61px, 8.19vw, 114px);
+  }
+  #tools .more-tool {
+    width: clamp(53px, 6vw, 83px);
+  }
+  #tools .tool b {
+    font-size: clamp(11px, 1.28vw, 15px);
+  }
+  #camera-tools .pair button {
+    width: 100%;
+  }
+}
+@media (max-width: 910px) {
+  .action-chip {
+    font-size: 13px;
+    padding: 6px 8px;
+  }
+  .place-info {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .place-info > span:first-child {
+    padding-right: 8px;
+    gap: 4px;
+  }
+  .port-label {
+    font-size: 12px;
+    padding: 6px 7px;
+  }
+}
+@media (max-width: 749px), (max-aspect-ratio: 94/100) {
+  #tools {
+    max-width: 96vw;
+    width: min(96vw, 595px);
+  }
+  #tools .tool.map-tool {
+    display: none;
+  }
+  #tools .tool {
+    flex: 1 0 0%;
+    width: auto;
+    min-width: 0;
+    height: 79px;
+    padding: 3px 0;
+    justify-content: flex-start;
+  }
+  #tools .tool b {
+    white-space: normal;
+    font-size: clamp(10px, 2.64vw, 13px);
+    line-height: 1.04;
+    min-height: 22px;
+    display: flex;
+    align-items: center;
+  }
+  #tools .tool .thumb {
+    width: 36px;
+    height: 36px;
+  }
+  .free-belt,
+  .tool .amount {
+    font-size: 11px;
+  }
+  .more-tool .icon {
+    margin-block: 8px;
+    font-size: 20px;
+  }
+  .toolbelt.extras {
+    width: min(76vw, 345px);
+    right: 5%;
+    bottom: calc(100% + 5px);
+  }
+  #camera-tools {
+    flex-direction: row;
+    bottom: 108px;
+    gap: 6px;
+  }
+  .camera-switch kbd {
+    display: none;
+  }
+  #placement {
+    bottom: 108px;
+  }
+  .place-info {
+    max-width: 96vw;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .place-info .btn-close {
+    margin-left: 0;
+  }
+  .place-info .action-chip {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  #surface:has(.expanded) #camera-tools {
+    display: none;
+  }
+  .port-label {
+    font-size: 11px;
+    gap: 2px;
+    padding: 6px 5px;
+  }
+  .port-label .icon {
+    font-size: 12px;
+  }
+  #panel .halves:has([data-action='recycle']) button {
+    font-size: 13px;
+  }
+  #panel .halves:has([data-action='recycle']) .amount {
+    font-size: 13px;
+  }
+  #panel .buffers div {
+    padding: 0 8px;
+  }
+}
+@media (max-width: 380px) {
+  #tools .tool {
+    height: 72px;
+  }
+  #tools .tool .thumb {
+    width: 30px;
+    height: 30px;
+  }
+  .more-tool .icon {
+    margin-block: 6px;
+    font-size: 18px;
+  }
+  .free-belt,
+  #tools .tool .amount {
+    font-size: 10px;
+  }
+  #tools .tool b {
+    font-size: 10px;
+  }
+  #panel .halves:has([data-action='recycle']) .i-recycle {
+    display: none;
+  }
+}
+@media (max-height: 590px) and (min-aspect-ratio: 94/100) {
+  #tools {
+    width: min(646px, 96vw);
+  }
+  #tools .tool {
+    flex: 1 0 0%;
+    width: auto;
+    min-width: 0;
+    justify-content: center;
+  }
+  #tools .tool b {
+    font-size: clamp(10px, 1.68vw, 12px);
+  }
+  .free-belt {
+    font-size: 11px;
+  }
+  #camera-tools {
+    bottom: 94px;
+    gap: 4px;
+    display: flex;
+    flex-direction: column;
+  }
+  #camera-tools .pair,
+  .camera-switch kbd {
+    display: none;
+  }
+  #surface:has(#placement:not(:empty)) #camera-tools {
+    display: none;
+  }
+  .toolbelt.extras {
+    width: min(66vw, 310px);
+    bottom: calc(100% + 5px);
+    right: 8%;
+  }
+  #placement {
+    bottom: 90px;
+  }
+  #tools .more-tool .icon {
+    margin-block: 4px;
+    font-size: 20px;
+  }
+  .action-chip {
+    min-height: 30px;
+  }
+  .place-info {
+    max-width: 96vw;
+    white-space: normal;
+    font-size: 12px;
+    width: max-content;
+  }
+}
+@media (max-height: 480px) and (min-aspect-ratio: 94/100) {
+  #tools .tool {
+    height: 57px;
+  }
+  #tools .tool .thumb {
+    width: 30px;
+    height: 30px;
+  }
+  #placement {
+    bottom: 79px;
+  }
+  #camera-tools {
+    bottom: 80px;
+  }
+}
+/* Keep the placement strip off the near edge of the build grid. */
+@media (min-width: 750px) and (min-height: 591px) and (min-aspect-ratio: 94/100) {
+  #placement {
+    top: calc(var(--gap) + 71px);
+    bottom: auto;
+  }
+  body.play:has(#placement:not(:empty)) #toast {
+    top: auto;
+    bottom: calc(132px + var(--gap, 18px));
+  }
+}
+@media (max-height: 590px) and (min-aspect-ratio: 94/100) {
+  #placement {
+    top: 54px;
+    bottom: auto;
+  }
+  body.play:has(#placement:not(:empty)) #toast {
+    top: auto;
+    bottom: 80px;
+  }
+}
+.action-chip.raise[aria-pressed='true'] {
+  background: #335787;
+  border-color: #7fcfff;
+  color: white;
+}
+@media (max-width: 749px), (max-aspect-ratio: 94/100), (max-height: 590px) {
+  .belt-info {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .belt-info > span:nth-child(2) {
+    text-align: center;
+  }
+  .belt-info:has(.quick) > span:nth-child(2) {
+    flex-basis: 100%;
+  }
+}
+#aim {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 29px);
+  transform: translateX(-50%);
+  border: 1px solid #8fdfdb7a;
+  border-radius: 9px;
+  box-shadow: 0 3px 8px #06122152;
+  padding: 6px 11px;
+  max-width: 82vw;
+  background: #0d243be6;
+  font-size: 14px;
+  color: #eff9ff;
+  white-space: nowrap;
+  gap: 7px;
+}
+#aim kbd {
+  font: 700 13px Barlow;
+  color: var(--ok);
+  border: 1px solid #9cebbe5c;
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+@media (max-width: 640px) {
+  #aim {
+    font-size: 12px;
+    white-space: normal;
+  }
+  #aim kbd {
+    display: none;
+  }
+  #panel .modes button {
+    font-size: 13px;
+  }
+}
+@media (max-height: 590px) and (min-aspect-ratio: 94/100) {
+  #placement .belt-info {
+    width: max-content;
+    padding: 3px 5px 3px 8px;
+  }
+  #placement .belt-info:has(.quick) > span:nth-child(2) {
+    flex-basis: auto;
+  }
+  #tools .tool b {
+    min-height: 0;
+    line-height: 1.04;
+  }
+  #tools .tool .amount,
+  .free-belt {
+    font-size: 10px;
+  }
+}
+@media (max-height: 490px) and (min-aspect-ratio: 94/100) {
+  #tools .tool .thumb {
+    height: 27px;
+    width: 30px;
+  }
+  .port-label {
+    gap: 3px;
+    padding: 5px;
+    font-size: 11px;
+  }
+  .port-label .icon {
+    font-size: 11px;
+  }
+}
+@media (max-height: 380px) and (min-aspect-ratio: 94/100) {
+  #placement .belt-info:has(.quick) > span:nth-child(2) {
+    display: none;
+  }
+}
+/* World labels follow their projected anchor during a camera move. */
+.map-label {
+  transition-property: background, border-color, box-shadow;
+}
+@media (max-width: 749px), (max-aspect-ratio: 94/100) {
+  #placement {
+    max-width: calc(100% - 16px);
+  }
+  .place-info {
+    max-width: calc(100vw - 16px);
+  }
+}

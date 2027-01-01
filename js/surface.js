@@ -1,26 +1,7 @@
 (function (root) {
   'use strict';
   const H = Hop,
-    {
-      T,
-      PI,
-      TAU,
-      colors: C,
-      group,
-      mesh,
-      box,
-      cyl,
-      ball,
-      rock,
-      torus,
-      plane,
-      glow,
-      unlit,
-      batch,
-      shadow,
-      dispose,
-      lighting,
-    } = Art;
+    { T, PI, TAU, group, torus, plane, glow, unlit, shadow, dispose, lighting } = Art;
   const TILE = 3.4,
     lerp = (a, b, t) => a + (b - a) * t,
     clamp = H.clamp;
@@ -80,7 +61,7 @@
         }
     });
     tex.wrapS = tex.wrapT = T.RepeatWrapping;
-    tex.repeat.set(9, 7);
+    tex.repeat.set(H.width * 2 + 1, H.depth * 2 + 1);
     return tex;
   }
   function surface(state) {
@@ -103,7 +84,6 @@
     const pilotScale = 0.341;
     pilot.g.scale.setScalar(pilotScale);
     const pilotShadow = shadow(scene, 2.133, 1.791);
-    const courier = Factory.drone(scene);
     const pick = new T.Raycaster(),
       v = new T.Vector2(),
       p = new T.Vector3();
@@ -113,7 +93,7 @@
     arrow.visible = false;
     const gridMat = new T.MeshBasicMaterial({ map: gridTexture(), transparent: true, depthWrite: false });
     gridMat.userData.local = true;
-    const grid = plane(scene, TILE * 9, TILE * 7, gridMat, 0, 0.06, 0);
+    const grid = plane(scene, TILE * (H.width * 2 + 1), TILE * (H.depth * 2 + 1), gridMat, 0, 0.06, 0);
     grid.rotation.x = -PI / 2;
     grid.visible = false;
     const cursor = plane(scene, TILE * 0.96, TILE * 0.96, square, 0, 0.092, 0);
@@ -134,15 +114,13 @@
       shipKey = '',
       vents = [];
     let ghost = null,
-      kind = '',
-      hover = null,
-      selected = null;
+      kind = '';
     let dest = null,
       path = [],
       direction = -0.231,
       step = 0,
       walking = false;
-    const view = { yaw: 0.216, pitch: 0.576, zoom: 1, x: 0, z: 0 };
+    const view = { yaw: 0.216, pitch: 0.611, zoom: 1, x: 0, z: 0 };
     const cam = { yaw: view.yaw, pitch: view.pitch, dist: 32, x: 0, y: 1.1, z: 0, offsetX: 0, offsetY: 0 };
     const effects = group(scene),
       rnd = Art.random(1394);
@@ -196,6 +174,38 @@
           }
       }
     }
+    const steps = [];
+    let rise = 0,
+      vertical = 0,
+      grounded = true;
+    const gravity = 11.8 * H.worlds[id].gravity;
+    function jump() {
+      if (!grounded) return;
+      vertical = 5.83;
+      grounded = false;
+    }
+    function footing(dt) {
+      const x = b.pilot.x * TILE,
+        z = b.pilot.z * TILE;
+      let floor = 0;
+      for (const p of steps) {
+        if (Math.abs(p.x - x) > 0.765 || Math.abs(p.z - z) > 0.765) continue;
+        if ((p.x - x) ** 2 + (p.z - z) ** 2 > 0.765 ** 2) continue;
+        // A raised trestle leaves space for the pilot to pass underneath.
+        if (p.y > 2.035 && rise < 1.27) continue;
+        floor = Math.max(floor, p.y + 0.078);
+      }
+      if (grounded && floor > rise) rise = Math.min(floor, rise + dt * 6);
+      else {
+        rise += vertical * dt - 0.5 * gravity * dt * dt;
+        vertical -= gravity * dt;
+        grounded = rise <= floor;
+        if (grounded) {
+          rise = floor;
+          vertical = 0;
+        }
+      }
+    }
     function refresh(placed = null) {
       dispose(content);
       content = group(structures);
@@ -215,23 +225,50 @@
         a.g.position.set(m.x * TILE, 0, m.z * TILE);
         instances.push({ ...a, m, grow: m === placed ? 0 : 1 });
         pickable.push({ g: a.g, m });
-        const supply = H.partner(b, m);
-        if (supply) instances.push({ ...Factory.conveyor(content, supply, m, TILE), m, grow: 1 });
       }
-      pickable.forEach(({ g, m }) => (g.userData.entity = m));
+      steps.length = 0;
+      for (const lane of b.belts) {
+        for (let p = 0.333; p < lane.path.length - 1.33; p += 0.09)
+          steps.push(Factory.trackPose(lane.path, TILE, lane.raised, p));
+        const conveyor = Factory.conveyor(content, lane, TILE);
+        instances.push({ ...conveyor, m: lane, grow: 1 });
+        pickable.push({ g: conveyor.g, m: lane });
+      }
+      const wires = Factory.cables(content, H.power(state, b).wires, TILE);
+      wires.userData.hideOnPad = true;
+      pickable.forEach(({ g, m }) => {
+        g.userData.entity = m;
+      });
       updateShip(false);
-      if (kind) placement(kind, true);
+      placement(kind, route, turn);
     }
-    function placement(type, force = false) {
-      if (type === kind && !force) return;
+    let route = {},
+      turn = 0,
+      guide = null,
+      guideKey = '';
+    function drawGuide(path) {
+      const key = path ? path.map((q) => q.x + ',' + q.z).join('|') : '';
+      if (key === guideKey) return;
+      guideKey = key;
+      dispose(guide);
+      guide = path ? Factory.guide(ghostRoot, path, TILE, ghostMat, route.raised) : null;
+    }
+    function placement(type, options = {}, angle = 0) {
       kind = type;
+      turn = angle;
+      route = options;
       grid.visible = !!type;
       cursor.visible = false;
       dispose(ghost);
       ghost = null;
+      drawGuide(null);
       for (const child of [...footprint.children]) dispose(child);
       if (!type) return;
-      ghost = Factory.machine(ghostRoot, { kind: type, level: 1, active: true }, id).g;
+      if (type === 'belt') {
+        if (route.source) drawGuide(route.pinned);
+        return;
+      }
+      ghost = Factory.machine(ghostRoot, { kind: type, level: 1, active: true, turn }, id).g;
       ghost.traverse((o) => {
         if (o.isMesh) {
           o.material = ghostMat;
@@ -240,15 +277,34 @@
         if (o.isSprite) o.visible = false;
       });
       ghost.visible = false;
-      for (let x = -4; x <= 4; x++)
-        for (let z = -3; z <= 3; z++) {
+      const power = H.power(state, b);
+      for (let x = -H.width; x <= H.width; x++)
+        for (let z = -H.depth; z <= H.depth; z++) {
           if (H.checkSite(b, type, x, z)) continue;
-          const connect = type === 'miner' || H.partner(b, { kind: type, x, z });
-          if (connect) {
-            const m = plane(footprint, TILE * 0.94, TILE * 0.94, highlight, x * TILE, 0.079, z * TILE);
+          const lit = power.taps.some((q) => Math.hypot(q.x - x, q.z - z) <= H.reach);
+          const recommend = route.site?.x === x && route.site.z === z;
+          if (H.junction({ kind: type }) && H.beltAt(b, x, z))
+            torus(footprint, 1.223, 0.05, unlit(0x81fff2), x * TILE, 0.734, z * TILE).rotation.x = -PI / 2;
+          const offgrid = !lit && H.machines[type].power > 0;
+          if (type === 'miner' || (type === 'relay' && lit) || recommend || offgrid) {
+            const m = plane(
+              footprint,
+              TILE * 0.94,
+              TILE * 0.94,
+              recommend ? faint : offgrid ? invalid : highlight,
+              x * TILE,
+              0.079,
+              z * TILE
+            );
             m.rotation.x = -PI / 2;
+            if (recommend)
+              torus(footprint, 1.271, 0.05, unlit(0xc4ffe9), x * TILE, 0.13, z * TILE).rotation.x = -PI / 2;
           }
         }
+    }
+    function orient(angle) {
+      turn = angle;
+      if (ghost) ghost.rotation.y = (angle * PI) / 2;
     }
     function point(clientX, clientY, objects = true) {
       v.set((clientX / innerWidth) * 2 - 1, 1 - (clientY / innerHeight) * 2);
@@ -260,22 +316,40 @@
           let g = hit.object;
           while (g && !g.userData.entity && g !== shipRoot) g = g.parent;
           const m = g === shipRoot ? H.pad : g && g.userData.entity;
+          if (kind === 'miner' && m?.kind !== 'node') continue;
+          if (m?.kind === 'belt') {
+            const x = hit.point.x / TILE,
+              z = hit.point.z / TILE;
+            return { x: Math.round(x), z: Math.round(z), m, exact: { x, z } };
+          }
           if (m) return { x: m.x, z: m.z, m, exact: { x: m.x, z: m.z } };
         }
       }
       if (!pick.ray.intersectPlane(terrainPlane, p)) return null;
       const x = Math.round(p.x / TILE),
         z = Math.round(p.z / TILE);
-      return H.inside(x, z) ? { x, z, m: H.getAt(b, x, z), exact: { x: p.x / TILE, z: p.z / TILE } } : null;
+      return H.inside(x, z)
+        ? { x, z, m: H.getAt(b, x, z) || H.beltAt(b, x, z), exact: { x: p.x / TILE, z: p.z / TILE } }
+        : null;
     }
     function showHover(hit) {
-      hover = hit;
-      const visible = !!hit && !!kind;
-      cursor.visible = visible;
+      cursor.visible = !!hit && !!kind;
       if (ghost) ghost.visible = false;
-      if (!visible) return;
+      if (kind === 'belt' && route.source) {
+        const { source, via, raised } = route;
+        if (hit?.m?.kind === 'belt' && hit.m.raised !== raised) hit = { x: hit.x, z: hit.z };
+        const lane =
+          hit && (hit.m ? H.plan(b, source, hit.m, via, raised).path : H.trace(b, source, hit, via, raised));
+        drawGuide(lane || route.pinned);
+        cursor.material = lane ? faint : invalid;
+      }
+      if (!cursor.visible) return;
       const { x, z } = hit;
       cursor.position.set(x * TILE, 0.101, z * TILE);
+      if (kind === 'belt') {
+        if (!route.source) cursor.material = H.sourceError(b, hit.m) ? invalid : faint;
+        return;
+      }
       const bad = H.checkSite(b, kind, x, z);
       cursor.material = bad ? invalid : faint;
       if (ghost && !bad) {
@@ -284,18 +358,28 @@
       }
     }
     function select(m) {
-      selected = m;
       selection.visible = !!m;
-      if (m) selection.position.set(m.x * TILE, 0, m.z * TILE);
+      if (!m) return;
+      const p = m.kind === 'belt' ? m.path : null;
+      selection.scale.setScalar(p ? 0.59 : 1);
+      if (p) {
+        const pose = Factory.trackPose(p, TILE, m.raised, (p.length - 1) * 0.5);
+        selection.position.set(pose.x, pose.y + 0.097, pose.z);
+      } else selection.position.set(m.x * TILE, 0, m.z * TILE);
     }
     function walkTo(pos) {
-      const end = pos ? { x: clamp(pos.x, -4.386, 4.386), z: clamp(pos.z, -3.386, 3.386) } : null;
+      const end = pos
+        ? {
+            x: clamp(pos.x, -H.width - 0.386, H.width + 0.386),
+            z: clamp(pos.z, -H.depth - 0.386, H.depth + 0.386),
+          }
+        : null;
       path = end ? H.pathTo(b, b.pilot, end) : [];
       dest = path.shift() || null;
       if (dest) arrow.position.set(end.x * TILE, 0.052, end.z * TILE);
       arrow.visible = !!dest;
     }
-    function movement(dt, x, z) {
+    function movement(dt, x, z, sprint) {
       const player = b.pilot;
       walking = false;
       if (x || z) {
@@ -318,12 +402,12 @@
       }
       const len = Math.hypot(x, z);
       if (len > 0.001) {
-        const rate = Math.min(dt * 1.568, dest ? len : 1) / len;
+        const rate = Math.min(dt * (sprint ? 2.564 : 1.568), dest ? len : 1) / len;
         const free = (a, bz) => H.free(b, a, bz);
         const ox = player.x,
           oz = player.z;
-        const nx = clamp(ox + x * rate, -4.386, 4.386),
-          nz = clamp(oz + z * rate, -3.386, 3.386);
+        const nx = clamp(ox + x * rate, -H.width - 0.386, H.width + 0.386),
+          nz = clamp(oz + z * rate, -H.depth - 0.386, H.depth + 0.386);
         if (free(nx, nz)) {
           player.x = nx;
           player.z = nz;
@@ -335,33 +419,54 @@
         direction +=
           Math.atan2(Math.sin(target - direction), Math.cos(target - direction)) * Math.min(1, dt * 16);
         step += dt;
-        const range = clamp((view.zoom - 0.72) * 1.44, 0.22, 1);
+        const range = clamp((view.zoom - 0.72) * 1.44, innerWidth < 700 ? 0.74 : 0.52, 1);
         view.x = lerp(view.x, player.x * TILE * range, Math.min(1, dt * 3.6));
         view.z = lerp(view.z, player.z * TILE * range, Math.min(1, dt * 3.6));
       }
     }
+    let savedView = null,
+      helmetSky = 0;
+    function helmet(first) {
+      if (!!savedView === first) return;
+      walkTo(null);
+      hasCamera = false;
+      if (first) {
+        savedView = { ...view };
+        const target = b.buildings.find((m) => Math.hypot(b.pilot.x - m.x, b.pilot.z - m.z) > 1.5) || H.pad;
+        view.yaw = Math.atan2(b.pilot.x - target.x, b.pilot.z - target.z);
+        helmetSky = view.yaw;
+        view.pitch = 0.103;
+      } else {
+        Object.assign(view, savedView);
+        savedView = null;
+      }
+    }
     function center() {
-      Object.assign(view, { yaw: 0.216, pitch: 0.576, zoom: 1, x: 0, z: 0 });
+      if (savedView) {
+        view.yaw = Math.atan2(b.pilot.x - H.pad.x, b.pilot.z - H.pad.z);
+        view.pitch = 0.103;
+      } else Object.assign(view, { yaw: 0.216, pitch: 0.611, zoom: 1, x: 0, z: 0 });
       walkTo(null);
     }
-    function focus(item) {
-      view.x = item.x * TILE;
-      view.z = item.z * TILE;
-      view.zoom = 1.28;
-    }
     function rotate(dx, dy) {
+      if (savedView) {
+        view.yaw += dx * 0.006;
+        view.pitch = clamp(view.pitch - dy * 0.005, -1.22, 1.462);
+        return;
+      }
       view.yaw -= dx * 0.0063;
       view.pitch = clamp(view.pitch + dy * 0.005, 0.21, 1.337);
     }
     function zoom(amount) {
-      view.zoom = clamp(view.zoom * amount, 0.696, 2.363);
+      if (!savedView) view.zoom = clamp(view.zoom * amount, 0.624, 2.7);
     }
     function pan(dx, dy) {
+      if (savedView) return rotate(dx, dy);
       const c = Math.cos(view.yaw),
         s = Math.sin(view.yaw),
         k = 0.026 / view.zoom;
-      view.x = clamp(view.x - (dx * c + dy * s) * k, -14, 14);
-      view.z = clamp(view.z + (dx * s - dy * c) * k, -10, 10);
+      view.x = clamp(view.x - (dx * c + dy * s) * k, -H.width * TILE, H.width * TILE);
+      view.z = clamp(view.z + (dx * s - dy * c) * k, -H.depth * TILE, H.depth * TILE);
     }
     function project(x, y, z) {
       vec.set(x * TILE, y, z * TILE).project(camera);
@@ -404,56 +509,57 @@
         if (!preview && drop < 0 && launch < 0) movement(dt, ...keys);
         else walking = false;
       }
-      pilot.move(walking ? step : t, walking);
+      if (!paused) footing(dt);
+      pilot.move(walking ? step : t, walking && grounded);
       pilot.g.position.set(
         b.pilot.x * TILE,
-        0.847 + (walking ? 0.055 * Math.abs(Math.sin(step * 10.5)) : 0.011 * Math.sin(t * 2.4)),
+        rise +
+          0.847 +
+          (walking && grounded && !mode.still
+            ? 0.055 * Math.abs(Math.sin(step * 10.5))
+            : 0.011 * Math.sin(t * 2.4)),
         b.pilot.z * TILE
       );
       pilot.g.rotation.y = direction;
       pilotShadow.position.set(b.pilot.x * TILE, 0.019, b.pilot.z * TILE);
       pilot.g.visible = pilotShadow.visible = drop < 0;
       if (dest) arrow.scale.setScalar(1 + Math.sin(t * 4) * 0.115);
-      const hasLoad = b.buildings.length > 0;
-      courier.visible = hasLoad && drop < 0;
-      if (hasLoad) {
-        const n = b.buildings.length;
-        const leg = Math.floor(t / 3.5) % (n + 1);
-        const a = leg === 0 ? H.pod : b.buildings[leg - 1],
-          x = leg === n ? H.pod : b.buildings[leg];
-        const f = smooth((t / 3.5) % 1);
-        courier.position.set(
-          lerp(a.x, x.x, f) * TILE,
-          3.448 + Math.sin(t * 2.39) * 0.173 + Math.sin(f * PI) * 0.976,
-          lerp(a.z, x.z, f) * TILE
-        );
-        courier.rotation.y = Math.atan2(x.x - a.x, x.z - a.z);
-        courier.rotation.x = Math.sin(f * PI) * 0.14;
-      }
       pad.animate(t);
       pod.animate(t, drop < 0 ? 1 : smooth((drop - 0.82) / 0.18));
-      const speed = H.power(state, b).ratio;
+      const power = H.power(state, b);
       for (const inst of instances) {
         const { m, g } = inst;
         if (inst.grow < 1) {
           inst.grow = Math.min(1, inst.grow + dt * 2.769);
           g.scale.setScalar(0.1 + 0.9 * (1 - (1 - inst.grow) ** 3) + 0.077 * Math.sin(inst.grow * PI));
         }
-        const on = m.kind === 'solar' ? m.active : H.machineState(state, b, m) === 'Producing';
-        inst.animate(b.age * speed * H.grade(m), on);
+        if (m.kind === 'belt') {
+          inst.animate();
+          continue;
+        }
+        const on =
+          m.kind === 'solar'
+            ? m.active
+            : m.active &&
+              !power.isolated.has(m) &&
+              m.input >= H.feedCount(H.flow(state, b, m)) &&
+              m.output.length + H.outputCount(H.flow(state, b, m)) <= H.maxOutput(m);
+        inst.animate(b.age * power.ratio * H.grade(m), on, m);
       }
       const labView = preview || launch >= 0;
       // Keep machinery between the inspection camera and the ship from cutting across the pad.
       for (const obj of content.children) {
         const x = obj.position.x - H.pad.x * TILE,
           z = obj.position.z - H.pad.z * TILE;
-        obj.visible = !labView || z + Math.sin(0.322) * x < 0.7;
+        obj.visible =
+          !labView ||
+          (!obj.userData.hideOnPad && obj.userData.entity?.kind !== 'belt' && z + Math.sin(0.322) * x < 0.7);
       }
-      if (labView) courier.visible = pilot.g.visible = pilotShadow.visible = false;
+      if (labView) pilot.g.visible = pilotShadow.visible = false;
       let target = {
         yaw: view.yaw,
         pitch: view.pitch,
-        dist: Math.max(31.5, 35.8 / aspect) / view.zoom,
+        dist: Math.max(34.5, 35.8 / aspect) / view.zoom,
         x: view.x,
         y: 1.19,
         z: view.z,
@@ -525,17 +631,34 @@
       target.yaw = cam.yaw + Math.atan2(Math.sin(target.yaw - cam.yaw), Math.cos(target.yaw - cam.yaw));
       for (const key in cam) cam[key] = lerp(cam[key], target[key], chase ? 1 : k);
       const { yaw, pitch, dist, x, y, z, offsetX, offsetY } = cam;
+      const first = savedView && !labView && drop < 0;
       camera.aspect = aspect;
-      camera.fov = 43;
-      camera.setViewOffset(innerWidth, innerHeight, offsetX, offsetY, innerWidth, innerHeight);
-      camera.position.set(
-        x + Math.sin(yaw) * Math.cos(pitch) * dist,
-        y + Math.sin(pitch) * dist,
-        z + Math.cos(yaw) * Math.cos(pitch) * dist
-      );
-      camera.lookAt(x, y, z);
+      if (first) {
+        pilot.g.visible = pilotShadow.visible = false;
+        camera.clearViewOffset();
+        camera.fov = innerWidth < 590 ? 84 : 75;
+        camera.updateProjectionMatrix();
+        const px = b.pilot.x * TILE,
+          pz = b.pilot.z * TILE,
+          py = 1.62 + rise + (walking && grounded && !mode.still ? 0.049 * Math.sin(step * 10.5) : 0);
+        camera.position.set(px, py, pz);
+        camera.lookAt(
+          px - Math.sin(view.yaw) * Math.cos(view.pitch),
+          py - Math.sin(view.pitch),
+          pz - Math.cos(view.yaw) * Math.cos(view.pitch)
+        );
+      } else {
+        camera.fov = 43;
+        camera.setViewOffset(innerWidth, innerHeight, offsetX, offsetY, innerWidth, innerHeight);
+        camera.position.set(
+          x + Math.sin(yaw) * Math.cos(pitch) * dist,
+          y + Math.sin(pitch) * dist,
+          z + Math.cos(yaw) * Math.cos(pitch) * dist
+        );
+        camera.lookAt(x, y, z);
+      }
       camera.updateMatrixWorld();
-      land.animate(t, camera, yaw);
+      land.animate(t, camera, first ? helmetSky : yaw);
       scene.fog.near = Math.max(32, dist + 3);
       scene.fog.far = Math.max(94, dist + 65);
       lights.sun.shadow.autoUpdate = !paused;
@@ -549,8 +672,10 @@
       point,
       project,
       center,
-      focus,
       rotate,
+      orient,
+      helmet,
+      jump,
       zoom,
       pan,
       placement,

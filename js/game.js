@@ -42,7 +42,13 @@
     still: matchMedia('(prefers-reduced-motion: reduce)').matches,
     ...read(prefsKey),
   };
-  let s = H.loadGame(read(storeKey));
+  const previousSave = read(storeKey);
+  let s = H.loadGame(previousSave);
+  let converted = previousSave?.version === 1 && s.world >= 0;
+  if (converted && !read(storeKey + '.backup')) write(storeKey + '.backup', previousSave);
+  let route = {},
+    turn = 0,
+    helmet = false;
   let mode = 'menu',
     panel = '',
     modal = '',
@@ -171,6 +177,15 @@
     releaseSpace();
     if (!field) field = Surface(s);
     setMode('surface');
+    helmet = false;
+    document.body.dataset.camera = 'orbit';
+    route = {};
+    turn = 0;
+    logistics(false);
+    if (converted) {
+      toast('Factory updated · Check your new conveyor routes');
+      converted = false;
+    }
     canvas.setAttribute('aria-label', H.worlds[s.world].name + ' factory. Drag to orbit. Use WASD to move.');
     panel = '';
     tool = '';
@@ -188,14 +203,15 @@
   function refreshUI(force = false) {
     if (mode !== 'surface') return;
     const task = H.objective(s),
-      taskKey = task.join('|');
+      taskKey = task.slice(0, 4).join('|') + [task[4]?.x, task[4]?.z, task[5]?.x, task[5]?.z].join(',');
     if (force || taskKey !== lastTask) {
       lastTask = taskKey;
       guide = task[3] || '';
       UI.task(s, task);
-      updateLabels = UI.labels(s, tool, guide);
-      UI.placement(s, tool);
+      updateLabels = UI.labels(s, tool, guide, task, route, helmet);
+      UI.placement(s, tool, route, turn);
     }
+    updateAim();
     UI.updateBar(s);
     if (modal === 'tree') TechTree.update(s);
     UI.updateTools(s, tool, task);
@@ -217,13 +233,116 @@
     canvas.style.cursor = 'grab';
     document.body.classList.remove('show-panel', 'lab-open');
   }
-  function place(type = '') {
-    clearPanel();
-    tool = type;
-    field.placement(type);
+  function logistics(show) {
+    $('tools').classList.toggle('expanded', show);
+    const control = $('tools').querySelector('[data-action=logistics]');
+    if (control) control.setAttribute('aria-expanded', String(show));
+  }
+  const sight = () =>
+    field.point(innerWidth * 0.5, innerHeight * 0.5, !tool || tool === 'miner' || tool === 'belt');
+  function updateAim() {
+    const el = $('aim');
+    el.hidden = !helmet || !!tool || !!panel || !!modal;
+    if (el.hidden) return;
+    const m = sight()?.m;
+    if (!m) {
+      el.hidden = true;
+      return;
+    }
+    const b = H.current(s);
+    const title = m.kind === 'node' ? H.items[m.item].name + ' deposit' : H.title(m);
+    const reading =
+      m.kind === 'belt' ? H.capacity(m) + '/min' : b.buildings.includes(m) ? H.machineState(s, b, m) : '';
+    const label = title + (reading ? ' · ' + reading : '');
+    if (el.dataset.aim !== label) {
+      el.dataset.aim = label;
+      el.innerHTML = `<kbd>E</kbd> ${label}`;
+    }
+  }
+  function toggleCamera() {
+    if (panel) return;
+    helmet = !helmet;
+    field.helmet(helmet);
+    document.body.dataset.camera = helmet ? 'helmet' : 'orbit';
     field.showHover(null);
-    canvas.style.cursor = type ? 'crosshair' : 'grab';
     refreshUI(true);
+    toast(helmet ? 'Helmet view · Drag to look · Tap ground or use WASD' : 'Overhead view · Drag to orbit');
+  }
+  // One blueprint stays active until its input is picked. Free squares become bends.
+  function plot() {
+    const b = H.current(s),
+      target = route.target;
+    const { source, via, raised } = route;
+    route.pinned = null;
+    if (source && target) route.pinned = H.plan(b, source, target, via, raised).path;
+    if (!route.pinned && source && via.length)
+      route.pinned = H.trace(b, source, via.at(-1), via.slice(0, -1), raised);
+    field.placement('belt', route);
+    field.showHover(null);
+    refreshUI(true);
+  }
+  function place(type = '', from = null) {
+    clearPanel();
+    logistics(false);
+    tool = type;
+    turn = 0;
+    const task = H.objective(s);
+    route = { source: from, via: [], target: null, site: null, raised: false };
+    canvas.style.cursor = type ? 'crosshair' : 'grab';
+    if (type === 'belt') {
+      if (task[2] === 'belt' && task[4] === from) {
+        route.target = task[5];
+        route.raised = !!H.plan(H.current(s), from, route.target).error;
+      }
+      plot();
+      return;
+    }
+    if (type && task[2] === type) route.site = H.suggestSite(s, task);
+    field.placement(type, route);
+    field.showHover(null);
+    refreshUI(true);
+  }
+  function undoBend() {
+    if (tool !== 'belt' || !route.via.length) return;
+    route.via.pop();
+    plot();
+  }
+  function rotateMachine() {
+    if (!H.machines[tool]) return;
+    turn = (turn + 1) % 4;
+    field.orient(turn);
+    UI.placement(s, tool, route, turn);
+  }
+  function routeBelt(hit) {
+    const b = H.current(s);
+    const { x, z } = hit,
+      { source, via, raised } = route;
+    const m = hit.m?.kind === 'belt' && hit.m.raised !== raised ? null : hit.m;
+    if (!source) {
+      const reason = H.sourceError(b, m);
+      if (reason) return toast(reason, true);
+      place('belt', m);
+      Sfx.cue('tap');
+      return;
+    }
+    if (m === source) {
+      place('belt');
+      return;
+    }
+    if (!m) {
+      if (!H.trace(b, source, { x, z }, via, raised))
+        return toast('Choose a free square with a clear route.', true);
+      via.push({ x, z });
+      plot();
+      Sfx.cue('tap');
+      return;
+    }
+    const error = H.connect(s, source, m, via, raised);
+    if (error) return toast(error, true);
+    Sfx.cue('build');
+    place('');
+    rebuild();
+    toast(H.title(source) + ' → ' + H.title(m) + ' · Belt connected');
   }
   function showPanel(next, m = null, keepScroll = false) {
     if (mode !== 'surface') return;
@@ -232,6 +351,9 @@
     if (old === 'rocket' && next !== 'rocket') field.updateShip(false);
     tool = '';
     panel = next;
+    logistics(false);
+    route = {};
+    turn = 0;
     selected = m;
     field.placement('');
     field.showHover(null);
@@ -271,7 +393,7 @@
   function construct(type, x, z) {
     const b = H.current(s);
     const material = H.getAt(b, x, z)?.item;
-    const why = H.build(s, type, x, z);
+    const why = H.build(s, type, x, z, turn);
     if (why) {
       toast(why, true);
       return;
@@ -280,12 +402,12 @@
     const m = H.getAt(b, x, z);
     if (Math.abs(b.pilot.x - x) < 0.4 && Math.abs(b.pilot.z - z) < 0.4) {
       b.pilot.x = x + (x >= 0 ? -0.5 : 0.5);
-      b.pilot.z = z + 0.412;
+      b.pilot.z = z;
     }
     field.walkTo(null);
     place('');
     rebuild(m);
-    const extra = material ? ' · ' + H.items[material].name : H.partner(b, m) ? ' · Belt linked +50%' : '';
+    const extra = material ? ' · ' + H.items[material].name : '';
     toast(H.machines[type].name + ' built' + extra);
   }
   function choose(hit) {
@@ -293,7 +415,8 @@
       if (!tool && panel) place('');
       return;
     }
-    if (tool) construct(tool, hit.x, hit.z);
+    if (tool === 'belt') routeBelt(hit);
+    else if (tool) construct(tool, hit.x, hit.z);
     else if (hit.m) inspect(hit.m);
     else if (panel) place('');
     else field.walkTo(hit.exact);
@@ -365,6 +488,7 @@
   }
   function escape() {
     if (modal) back();
+    else if (mode === 'surface' && $('tools').classList.contains('expanded')) logistics(false);
     else if (mode === 'surface' && (panel || tool)) place('');
     else if (mode === 'hangar') menu();
     else if (['menu', 'surface', 'ascent', 'burn'].includes(mode)) settings();
@@ -625,6 +749,7 @@
       case 'confirm-reset':
         try {
           localStorage.removeItem(storeKey);
+          localStorage.removeItem(storeKey + '.backup');
         } catch (_) {}
         s = H.newGame();
         speed = 1;
@@ -658,13 +783,65 @@
       case 'close':
         place('');
         break;
-      case 'objective': {
+      case 'logistics': {
+        const show = !$('tools').classList.contains('expanded');
+        place('');
+        logistics(show);
+        break;
+      }
+      case 'aim':
+        if (helmet && !panel && !tool) choose(sight());
+        break;
+      case 'camera':
+        toggleCamera();
+        break;
+      case 'belt':
+        place(tool === 'belt' ? '' : 'belt');
+        break;
+      case 'belt-from':
+        if (selected && !H.sourceError(b, selected)) place('belt', selected);
+        break;
+      case 'lane':
+        if (b.belts[val]) inspect(b.belts[val]);
+        break;
+      case 'endpoint': {
+        const m = H.getAt(b, Number(el.dataset.x), Number(el.dataset.z));
+        if (m) inspect(m);
+        break;
+      }
+      case 'recipe':
+        if (H.setRecipe(s, selected, el.dataset.value)) {
+          showPanel('entity', selected, true);
+          save();
+        }
+        break;
+      case 'raise':
+        if (route.source) {
+          if (route.via.length) route.via = [];
+          route.raised = !route.raised;
+          plot();
+        }
+        break;
+      case 'undo-bend':
+        undoBend();
+        break;
+      case 'rotate':
+        rotateMachine();
+        break;
+      case 'place-hint':
+        if (route.site) construct(tool, route.site.x, route.site.z);
+        break;
+      case 'target':
+        if (route.target) routeBelt({ ...route.target, m: route.target });
+        break;
+      case 'guide': {
         const goal = H.objective(s);
         if (goal[2] === 'rocket') lab();
         else if (goal[2] === 'atlas') showPanel('atlas');
+        else if (goal[2] === 'inspect') inspect(goal[4]);
         else {
-          field.center();
-          place(goal[2]);
+          if (!helmet) field.center();
+          place(goal[2], goal[2] === 'belt' ? goal[4] : null);
         }
         break;
       }
@@ -691,11 +868,13 @@
         showPanel('entity', selected, true);
         break;
       case 'recycle': {
-        const refund = H.upgradeCost(selected);
+        const before = s.stock.alloy,
+          title = H.title(selected);
         if (H.recycle(s, selected)) {
           place('');
           rebuild();
-          toast('Machine recycled · +' + refund + ' alloy');
+          const gain = s.stock.alloy - before;
+          toast(title + ' dismantled' + (gain ? ' · +' + gain + ' alloy' : ''));
         }
         break;
       }
@@ -783,7 +962,7 @@
     }
     if (s.stock.alloy < H.machines[kind].cost) {
       toast(
-        'Need ' + (H.machines[kind].cost - s.stock.alloy) + ' more alloy. Recycle a machine for a refund.',
+        'Need ' + (H.machines[kind].cost - s.stock.alloy) + ' more alloy. Dismantle a machine for a refund.',
         true
       );
       return;
@@ -830,7 +1009,7 @@
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   function hover(e) {
     if (mode !== 'surface' || modal || panel || e.pointerType === 'touch') return;
-    const hit = field.point(e.clientX, e.clientY, !tool || tool === 'miner');
+    const hit = field.point(e.clientX, e.clientY, !tool || tool === 'miner' || tool === 'belt');
     field.showHover(hit);
     canvas.style.cursor = tool ? 'crosshair' : hit?.m ? 'pointer' : 'grab';
   }
@@ -838,6 +1017,16 @@
     const [a, b] = pointers.values();
     return { size: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   }
+  $('labels').addEventListener('pointerover', (e) => {
+    const label = e.target.closest('.port-label');
+    if (!label || tool !== 'belt') return;
+    const x = Number(label.dataset.x),
+      z = Number(label.dataset.z);
+    field.showHover({ x, z, m: H.getAt(H.current(s), x, z) });
+  });
+  $('labels').addEventListener('pointerout', () => {
+    if (field) field.showHover(null);
+  });
   canvas.addEventListener('pointerdown', (e) => {
     if (mode !== 'surface' || modal) return;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -893,7 +1082,8 @@
     canvas.style.cursor = panel === 'rocket' ? 'ew-resize' : tool ? 'crosshair' : 'grab';
     if (p.drag || e.type === 'pointercancel') return;
     if (p.button === 2) {
-      place('');
+      if (tool === 'belt' && route.via.length) undoBend();
+      else place('');
       return;
     }
     if (panel === 'rocket') {
@@ -904,7 +1094,7 @@
       place('');
       return;
     }
-    const hit = field.point(e.clientX, e.clientY, !tool || tool === 'miner');
+    const hit = field.point(e.clientX, e.clientY, !tool || tool === 'miner' || tool === 'belt');
     choose(hit);
   }
   canvas.addEventListener('pointerup', pointerUp);
@@ -945,6 +1135,11 @@
       held.add(key);
       return;
     }
+    if (key === ' ' && mode === 'surface' && !panel && (!e.target.matches('button') || helmet)) {
+      e.preventDefault();
+      if (!e.repeat) field.jump();
+      return;
+    }
     if (e.target.matches('button') && [' ', 'enter'].includes(key)) return;
     if (key === 'tab') return;
     if (e.repeat) return;
@@ -961,7 +1156,18 @@
       skipDrop();
     } else if ((mode === 'menu' || mode === 'hangar') && key === 'h') manual();
     else if (mode === 'surface') {
-      if (['1', '2', '3', '4'].includes(key)) chooseTool(Object.keys(H.machines)[Number(key) - 1]);
+      if (/^[1-9]$/.test(key)) chooseTool(Object.keys(H.machines)[Number(key) - 1]);
+      if (key === 'b') place(tool === 'belt' ? '' : 'belt');
+      if (key === 'q') {
+        if (tool === 'belt') runAction('raise', $('placement'));
+        else rotateMachine();
+      }
+      if (key === 'backspace' && tool === 'belt') {
+        e.preventDefault();
+        undoBend();
+      }
+      if (key === 'v') toggleCamera();
+      if (key === 'e' && !panel) choose(sight());
       if (key === 'r') {
         if (panel === 'rocket') place('');
         else lab();
@@ -1031,7 +1237,18 @@
         refreshUI();
       }
       if (testTimer > 0) testTimer = Math.max(0, testTimer - dt);
-      Sfx.engine(!modal && testTimer > 0 ? 0.5 : 0);
+      let engine = 0;
+      if (!modal && testTimer > 0) engine = 0.5;
+      else if (!modal && helmet && !panel) {
+        const b = H.current(s),
+          p = H.power(s, b);
+        for (const m of b.buildings) {
+          if (!H.cycleTime(m) || H.machineState(s, b, m, p) !== 'Producing') continue;
+          const distance = Math.hypot(m.x - b.pilot.x, m.z - b.pilot.z);
+          engine = Math.max(engine, 0.066 * Math.max(0, 1 - distance / 3.6));
+        }
+      }
+      Sfx.engine(engine);
     } else travelTick(dt);
   }
   let last = performance.now();
@@ -1065,6 +1282,7 @@
               Number(held.has('d') || held.has('arrowright')) -
                 Number(held.has('a') || held.has('arrowleft')),
               Number(held.has('s') || held.has('arrowdown')) - Number(held.has('w') || held.has('arrowup')),
+              held.has('shift'),
             ];
       const preview = panel === 'rocket';
       field.update(t, dt, {
@@ -1078,7 +1296,10 @@
         launch: mode === 'ascent' ? progress : -1,
         panel: panel ? $('panel').offsetWidth + 18 : 0,
       });
-      if (mode === 'surface') updateLabels(field, !panel);
+      if (mode === 'surface') {
+        updateLabels(field, !panel);
+        if (helmet && !modal && !panel && tool && !pointers.size && held.size) field.showHover(sight());
+      }
       shot = field;
     }
     renderer.render(shot.scene, shot.camera);

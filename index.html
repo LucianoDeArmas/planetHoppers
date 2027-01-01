@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="hud.css" />
     <link rel="stylesheet" href="responsive.css" />
     <link rel="stylesheet" href="research.css" />
+    <link rel="stylesheet" href="factory.css" />
   </head>
   <body>
     <canvas id="view" aria-label="3D view of Haven Station and Verdant"></canvas>
@@ -55,6 +56,8 @@
       </section>
       <section id="surface" hidden aria-label="Factory">
         <div id="labels"></div>
+        <div id="reticle" aria-hidden="true"></div>
+        <button id="aim" data-action="aim" hidden></button>
         <div id="topbar"></div>
         <div id="objective"></div>
         <div id="tools"></div>
@@ -89,6 +92,7 @@
     </div>
     <noscript>Planet Hoppers needs JavaScript and WebGL to run.</noscript>
     <script src="lib/three.min.js"></script>
+    <script src="js/logistics.js"></script>
     <script src="js/sim.js"></script>
     <script src="js/art.js"></script>
     <script src="js/pilot.js"></script>

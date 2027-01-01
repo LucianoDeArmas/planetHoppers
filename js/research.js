@@ -128,7 +128,7 @@
       ],
       solar: ['Mk 1 power', (state) => -H.machinePower(state, { kind: 'solar', level: 1 }) + ' MW'],
       hulls: ['Loaded mass', (state) => H.performanceOf(state).wet.toFixed(1) + ' t'],
-      furnaces: ['Alloy per cycle', (state) => H.flow(state, base, { kind: 'foundry' }).output.alloy],
+      furnaces: ['Alloy per cycle', (state) => H.flow(state, base, { kind: 'press' }).output.alloy],
       catalysts: [
         'Minerals per batch',
         (state) => H.flow(state, base, { kind: 'refinery' }).input[H.worlds[base.id].ore],

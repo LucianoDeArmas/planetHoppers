@@ -122,39 +122,103 @@
     },
   ];
   const home = { name: 'Haven Station', color: '#fff', biome: 'Home orbit' };
-  const items = { ore: { name: 'Iron', color: '#e69f77' }, alloy: { name: 'Alloy', color: '#c4dcf6' } };
+  const items = {
+    ore: { name: 'Iron', color: '#e69f77' },
+    ingot: { name: 'Ingot', color: '#ffcd80' },
+    alloy: { name: 'Alloy', color: '#c4dcf6' },
+  };
   worlds.forEach((w, i) => (items[w.ore] = { name: w.mineral, color: i === 0 ? '#75dbff' : w.color }));
   fuels.forEach((f) => (items[f.id] = f));
   const machines = {
     miner: {
-      name: 'Miner',
+      name: 'Drill rig',
       key: '1',
+      cost: 3,
+      power: 2,
+      time: 2,
+      inputs: 0,
+      outputs: 1,
+      tip: 'Extract iron or a local mineral from a deposit.',
+    },
+    foundry: {
+      name: 'Smelter',
+      key: '2',
+      cost: 3,
+      power: 2,
+      time: 2,
+      inputs: 1,
+      outputs: 1,
+      tip: 'Melt iron into ingots for your press.',
+    },
+    press: {
+      name: 'Press',
+      key: '3',
       cost: 4,
       power: 2,
       time: 2,
-      tip: 'Set on a deposit to extract raw material.',
-    },
-    foundry: {
-      name: 'Foundry',
-      key: '2',
-      cost: 5,
-      power: 3,
-      time: 3,
+      inputs: 1,
+      outputs: 1,
+      tip: 'Stamp ingots into alloy for rockets and machines.',
     },
     refinery: {
-      name: 'Refinery',
-      key: '3',
-      cost: 6,
+      name: 'Fuel plant',
+      key: '4',
+      cost: 5,
       power: 4,
       time: 4,
-      tip: 'Converts local minerals into propellant.',
+      inputs: 1,
+      outputs: 1,
+      tip: 'Process local minerals into fuel canisters.',
     },
     solar: {
       name: 'Solar array',
-      key: '4',
+      key: '5',
       cost: 4,
       power: -9,
       time: 0,
+      inputs: 0,
+      outputs: 0,
+      tip: 'Generate power and extend your grid.',
+    },
+    splitter: {
+      name: 'Splitter',
+      key: '6',
+      cost: 1,
+      power: 0,
+      time: 0,
+      inputs: 1,
+      outputs: 3,
+      tip: 'Send one belt to as many as three destinations.',
+    },
+    merger: {
+      name: 'Merger',
+      key: '7',
+      cost: 1,
+      power: 0,
+      time: 0,
+      inputs: 3,
+      outputs: 1,
+      tip: 'Combine up to three belts into one.',
+    },
+    depot: {
+      name: 'Depot',
+      key: '8',
+      cost: 2,
+      power: 0,
+      time: 0,
+      inputs: 4,
+      outputs: 0,
+      tip: 'Store products or dispatch stored materials to a processor.',
+    },
+    relay: {
+      name: 'Power pole',
+      key: '9',
+      cost: 1,
+      power: 0,
+      time: 0,
+      inputs: 0,
+      outputs: 0,
+      tip: 'Extend the grid by five squares.',
     },
   };
   const recipes = [
@@ -175,7 +239,7 @@
       cost: 6,
       world: 0,
       requires: [],
-      effect: 'Miners extract 3 units per cycle, up from 2.',
+      effect: 'Drill rigs extract 3 units per cycle, up from 2.',
     },
     solar: {
       name: 'Solar cells',
@@ -192,18 +256,18 @@
       effect: 'Cut dry mass by 15% for better lift and range with the same fuel load.',
     },
     furnaces: {
-      name: 'Arc furnaces',
+      name: 'Hot forging',
       cost: 10,
       world: 1,
       requires: ['drills'],
-      effect: 'Turn 2 iron into 4 alloy per foundry cycle, up from 3 alloy.',
+      effect: 'Press 2 ingots into 4 alloy per cycle, up from 3 alloy.',
     },
     catalysts: {
       name: 'Catalysts',
       cost: 10,
       world: 1,
       requires: ['solar'],
-      effect: 'Refineries use 2 minerals per batch, down from 3. Fuel output stays the same.',
+      effect: 'Fuel plants use 2 minerals per batch, down from 3. Fuel output stays the same.',
     },
     pumps: {
       name: 'Turbopumps',
@@ -266,13 +330,16 @@
   }
   const copy = (x) => JSON.parse(JSON.stringify(x));
   const grade = (m) => 2 ** (m.level - 1);
-  const inside = (x, z) => Number.isInteger(x) && Number.isInteger(z) && Math.abs(x) <= 4 && Math.abs(z) <= 3;
+  const width = 6,
+    depth = 4;
+  const inside = (x, z) =>
+    Number.isInteger(x) && Number.isInteger(z) && Math.abs(x) <= width && Math.abs(z) <= depth;
   const same = (a, x, z) => a.x === x && a.z === z;
   const adjacent = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z) === 1;
   const distinctStock = () => Object.fromEntries(Object.keys(items).map((id) => [id, 0]));
   function newGame() {
     return {
-      version: 1,
+      version: 2,
       world: -1,
       target: 1,
       reached: -1,
@@ -325,6 +392,7 @@
     return {
       id: i,
       buildings: [],
+      belts: [],
       frame: null,
       age: 0,
       pilot: { x: -1.36, z: 1.03 },
@@ -341,7 +409,7 @@
   }
   // Walk along the gaps between machines, cutting straight across empty lots when possible.
   function free(b, x, z) {
-    if (Math.abs(x) > 4.391 || Math.abs(z) > 3.391) return false;
+    if (Math.abs(x) > width + 0.391 || Math.abs(z) > depth + 0.391) return false;
     const item = getAt(b, Math.round(x), Math.round(z));
     return !item || Math.abs(x - item.x) > 0.389 || Math.abs(z - item.z) > 0.389;
   }
@@ -358,9 +426,9 @@
     if (clearPath(b, start, end)) return [end];
     // Each grid intersection has horizontal and vertical walkways to its neighbors.
     const points = [start, end];
-    for (let z = -3.5; z <= 3.5; z++)
-      for (let x = -4.5; x <= 4.5; x++) {
-        const node = { x: clamp(x, -4.39, 4.39), z: clamp(z, -3.39, 3.39) };
+    for (let z = -depth - 0.5; z <= depth + 0.5; z++)
+      for (let x = -width - 0.5; x <= width + 0.5; x++) {
+        const node = { x: clamp(x, -width - 0.39, width + 0.39), z: clamp(z, -depth - 0.39, depth + 0.39) };
         if (free(b, node.x, node.z)) points.push(node);
       }
     const cost = points.map(() => Infinity),
@@ -393,125 +461,8 @@
     }
     return [];
   }
-  function checkSite(b, kind, x, z) {
-    if (!inside(x, z)) return 'Choose a square in the construction zone.';
-    const at = getAt(b, x, z);
-    if (at && at.kind !== 'node') return 'This space is occupied.';
-    if (kind === 'miner' && !at) return 'Place the miner on a glowing deposit.';
-    if (kind !== 'miner' && at) return 'Reserve deposits for miners.';
-    return '';
-  }
-  function build(s, kind, x, z) {
-    const b = current(s),
-      spec = machines[kind];
-    if (!b || !spec) return 'Select a machine.';
-    const reason = checkSite(b, kind, x, z);
-    if (reason) return reason;
-    if (s.stock.alloy < spec.cost) return 'Insufficient alloy. Recycle a machine for a full refund.';
-    const at = getAt(b, x, z);
-    s.stock.alloy -= spec.cost;
-    b.buildings.push({
-      kind,
-      x,
-      z,
-      level: 1,
-      progress: 0,
-      active: true,
-      cycles: 0,
-      source: at ? at.item : null,
-    });
-    return '';
-  }
-  function upgradeCost(m) {
-    return machines[m.kind].cost * grade(m);
-  }
-  function upgrade(s, m) {
-    if (!current(s).buildings.includes(m) || m.level >= 3 || s.stock.alloy < upgradeCost(m)) return false;
-    s.stock.alloy -= upgradeCost(m);
-    m.level++;
-    return true;
-  }
-  function recycle(s, m) {
-    const b = current(s),
-      idx = b.buildings.indexOf(m);
-    if (idx < 0) return false;
-    b.buildings.splice(idx, 1);
-    add(s, 'alloy', upgradeCost(m));
-    return true;
-  }
-  function flow(s, b, m) {
-    switch (m.kind) {
-      case 'miner':
-        return { input: {}, output: { [m.source]: researched(s, 'drills') ? 3 : 2 } };
-      case 'foundry':
-        return { input: { ore: 2 }, output: { alloy: researched(s, 'furnaces') ? 4 : 3 } };
-      case 'refinery':
-        return {
-          input: { [worlds[b.id].ore]: researched(s, 'catalysts') ? 2 : 3 },
-          output: b.id === 0 ? { rime: 6, flare: 4 } : { [fuels[b.id + 1].id]: 8 },
-        };
-      default:
-        return { input: {}, output: {} };
-    }
-  }
-  function partner(b, m) {
-    if (!['foundry', 'refinery'].includes(m.kind)) return null;
-    const feed = m.kind === 'foundry' ? 'ore' : worlds[b.id].ore;
-    return (
-      b.buildings.find((n) => n.kind === 'miner' && n.active && n.source === feed && adjacent(n, m)) || null
-    );
-  }
-  function machinePower(s, m) {
-    return (m.kind === 'solar' && researched(s, 'solar') ? -15 : machines[m.kind].power) * grade(m);
-  }
-  function power(s, b = current(s)) {
-    let supply = b.cell ? 12 : 8,
-      demand = 0;
-    for (const m of b.buildings) {
-      if (!m.active) continue;
-      const watts = machinePower(s, m);
-      if (watts < 0) supply -= watts;
-      else demand += watts;
-    }
-    return { supply, demand, ratio: demand > supply ? supply / demand : 1 };
-  }
-  function rate(b, m, p) {
-    return grade(m) * p.ratio * (partner(b, m) ? 1.5 : 1);
-  }
-  const has = (s, bag) => Object.keys(bag).every((k) => s.stock[k] >= bag[k]);
-  const add = (s, k, n) => {
+  function add(s, k, n) {
     s.stock[k] = clamp(s.stock[k] + n, 0, maxStock);
-  };
-  function machineState(s, b, m) {
-    if (!m.active) return 'Paused';
-    if (m.kind === 'solar') return 'Generating';
-    const { input, output } = flow(s, b, m);
-    if (!has(s, input)) return 'Waiting for ' + items[Object.keys(input)[0]].name;
-    if (Object.keys(output).every((k) => s.stock[k] >= maxStock)) return 'Storage full';
-    return 'Producing';
-  }
-  // Fixed-size steps keep resource consumption and production consistent across frame rates.
-  function tick(s, dt) {
-    if (s.world < 0 || dt <= 0) return;
-    s.elapsed += dt;
-    for (const b of s.bases) {
-      const p = power(s, b);
-      b.age += dt;
-      for (const m of b.buildings) {
-        if (!m.active || m.kind === 'solar') continue;
-        const { input, output } = flow(s, b, m);
-        if (!has(s, input) || Object.keys(output).every((k) => s.stock[k] >= maxStock)) continue;
-        m.progress += (dt * rate(b, m, p)) / machines[m.kind].time;
-        while (m.progress >= 1 - 1e-9 && has(s, input)) {
-          for (const k in input) s.stock[k] -= input[k];
-          for (const k in output) add(s, k, output[k]);
-          m.progress = Math.max(0, m.progress - 1);
-          m.cycles++;
-          if (m.kind === 'miner') s.mined += output[m.source];
-          else s.crafted += Object.values(output).reduce((a, v) => a + v, 0);
-        }
-      }
-    }
   }
   function land(s, index, bonus = 0) {
     if (index < 0 || index >= worlds.length || index > s.reached + 1) return false;
@@ -662,36 +613,14 @@
     }
     land(s, flight.target, bonus);
   }
-  function objective(s) {
-    const b = current(s),
-      w = worlds[s.world],
-      hasM = (type, source) =>
-        b.buildings.some((m) => m.kind === type && (!source || m.source === source) && m.active);
-    if (!hasM('miner', 'ore') && s.world === 0 && !s.hops)
-      return ['Mine iron', 'Choose a Miner, then tap an iron deposit.', 'miner', 'ore'];
-    if (!hasM('foundry') && s.world === 0 && !s.hops)
-      return ['Produce alloy', 'Place a Foundry next to an iron miner.', 'foundry', 'ore'];
-    if (!hasM('miner', w.ore))
-      return [
-        'Mine ' + w.mineral.toLowerCase(),
-        'Place a Miner on the ' + w.mineral + ' deposit.',
-        'miner',
-        w.ore,
-      ];
-    if (!hasM('refinery'))
-      return ['Refine propellant', 'Place a Refinery by the ' + w.mineral + ' miner.', 'refinery', w.ore];
-    if (power(s).ratio < 1) return ['Boost your grid', 'Add a Solar array to restore full speed.', 'solar'];
-    if (s.won) return ['Free exploration', 'Keep building or fly to another world.', 'atlas'];
-    if (s.world < s.reached)
-      return [
-        'Return to ' + worlds[s.reached].name,
-        'Launch from the frontier to discover a new world.',
-        'rocket',
-      ];
-    if (!b.frame) return ['Build your rocket', 'Open Rocket to size and assemble your frame.', 'rocket'];
-    return ['Depart for ' + route(s).dest.name, 'Tune the fuel blend and pass the flight checks.', 'rocket'];
-  }
   function loadGame(data) {
+    if (data?.version === 1) {
+      try {
+        data = api.importLegacy(copy(data));
+      } catch (_) {
+        return newGame();
+      }
+    }
     if (validSave(data)) return data;
     // Earlier expeditions have no research field. A damaged research list can
     // also be reset independently, returning the points to the player.
@@ -702,7 +631,7 @@
     try {
       if (
         !s ||
-        s.version !== 1 ||
+        s.version !== 2 ||
         !Number.isInteger(s.world) ||
         s.world < 0 ||
         s.world > s.reached ||
@@ -753,13 +682,7 @@
           (!b.frame || validFrame(b.frame)) &&
           Number.isFinite(b.pilot.x) &&
           Number.isFinite(b.pilot.z) &&
-          b.buildings.every(
-            (m) =>
-              inside(m.x, m.z) &&
-              Object.hasOwn(machines, m.kind) &&
-              [1, 2, 3].includes(m.level) &&
-              Number.isFinite(m.progress)
-          )
+          api.validFactory(b)
       );
     } catch (_) {
       return false;
@@ -790,18 +713,10 @@
     loadGame,
     current,
     getAt,
-    checkSite,
-    build,
-    upgradeCost,
-    upgrade,
-    recycle,
-    flow,
-    machinePower,
-    partner,
-    power,
-    rate,
-    machineState,
-    tick,
+    width,
+    depth,
+    add,
+    baseFor,
     land,
     shuttle,
     route,
@@ -817,10 +732,12 @@
     recovery,
     launch,
     finish,
-    objective,
     validSave,
   };
   Object.assign(api, { free, pathTo, clearPath });
+  const simulation =
+    typeof module !== 'undefined' && module.exports ? require('./logistics.js') : root.Logistics;
+  Object.assign(api, simulation(api));
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Hop = api;
 })(globalThis);
