@@ -42,7 +42,7 @@
   function amount(key, s) {
     if (key === 'fuel') return H.fuels.reduce((a, f) => a + s.stock[f.id], 0);
     if (key === 'power') {
-      const p = H.power(H.current(s));
+      const p = H.power(s);
       return p.demand + '/' + p.supply;
     }
     return s.stock[key];
@@ -57,21 +57,27 @@
       <button class="supplies glass" data-action="inventory" aria-label="Open shared inventory" title="Shared inventory and power">
         ${stats.map((key) => `<span class="resource res-${key}">${item(key)}<span><small>${key === 'power' ? 'Grid · MW' : key === 'fuel' ? 'Fuel' : name(key)}</small><b data-stock="${key}">${amount(key, s)}</b></span></span>`).join('')}
       </button>
+      ${TechTree.button(s)}
       <button class="square speed" data-action="speed" title="Change factory speed (T)"><b id="time-rate">${speed}×</b>${I('fast')}</button>`;
   }
   function updateBar(s) {
+    TechTree.updateButton(s);
     document.querySelectorAll('[data-stock]').forEach((el) => {
       const v = String(amount(el.dataset.stock, s));
       if (el.textContent !== v) el.textContent = v;
       if (el.dataset.stock === 'power')
-        el.closest('.resource').classList.toggle('warning', H.power(H.current(s)).ratio < 1);
+        el.closest('.resource').classList.toggle('warning', H.power(s).ratio < 1);
     });
   }
   function toolbar(s) {
+    const tips = {
+      foundry: `Smelts 2 iron into ${H.flow(s, H.current(s), { kind: 'foundry' }).output.alloy} alloy for construction.`,
+      solar: `Generates ${-H.machinePower(s, { kind: 'solar', level: 1 })} MW for your grid.`,
+    };
     $('tools').innerHTML = `<div class="toolbelt glass">${Object.entries(H.machines)
       .map(
         ([kind, m]) => `
-      <button data-action="tool" data-kind="${kind}" class="tool" title="${m.tip} (${m.key})">
+      <button data-action="tool" data-kind="${kind}" class="tool" title="${tips[kind] || m.tip} (${m.key})">
         <kbd>${m.key}</kbd>${art(kind)}<b>${m.name}</b>${spend('alloy', m.cost)}
       </button>`
       )
@@ -208,10 +214,10 @@
     const spec = H.machines[m.kind],
       cost = H.upgradeCost(m),
       level = m.level;
-    const flow = H.flow(b, m),
+    const flow = H.flow(s, b, m),
       supply = H.partner(b, m),
-      p = H.power(b);
-    const watts = spec.power * H.grade(m);
+      p = H.power(s);
+    const watts = H.machinePower(s, m);
     const time = spec.time / H.rate(b, m, p);
     return `<header>${art(m.kind)}<h2>${spec.name} <small>Mk ${level}</small></h2>${close()}</header>
       <div class="statusline"><i class="online"></i><b id="machine-status"></b><small>${watts < 0 ? '+' : '−'}${Math.abs(watts)} MW</small></div>
@@ -370,8 +376,7 @@
     setHTML('flight-hint', I(good ? 'check' : 'info') + hint);
   }
   function inventory(s) {
-    const b = H.current(s),
-      p = H.power(b);
+    const p = H.power(s);
     const row = (id, unit = '') =>
       `<div class="stock-line">${item(id)} ${name(id)}<strong data-stock="${id}">${s.stock[id]}</strong>${unit}</div>`;
     return `<header>${I('station')}<h2>Shared inventory</h2>${close()}</header>
@@ -389,16 +394,18 @@
   }
   function atlas(s) {
     return `<header>${I('planet')}<h2>Star map</h2>${close()}</header>
-      <p>${s.won ? 'You reached Haven. Fly any route between your outposts.' : s.world < s.reached ? 'Depart from ' + H.worlds[s.reached].name + ' to explore farther.' : 'Build a rocket to reach the next world.'}</p>
+      <p>${H.researched(s, 'shuttle') ? 'Shuttles are free between outposts. Use a rocket to explore new worlds or fly to Haven.' : s.won ? 'You reached Haven. Fly any route between your outposts.' : s.world < s.reached ? 'Depart from ' + H.worlds[s.reached].name + ' to explore farther.' : 'Build a rocket to reach the next world.'}</p>
       <div class="routes">${[...H.worlds, H.home]
         .map((w, i) => {
           const r = H.route(s, i),
             here = s.world === i;
           const known = i <= s.reached || (i === 5 && s.won);
-          return `<button class="route ${here ? 'here' : r && i === s.target ? 'chosen' : ''}" data-action="route" data-value="${i}" ${r ? '' : 'disabled'}>
+          const route = `<button class="route ${here ? 'here' : r && i === s.target ? 'chosen' : ''}" data-action="route" data-value="${i}" ${r ? '' : 'disabled'}>
           ${planet(i, 'globe-md')}<span><b>${w.name}</b><small>${here ? 'Current outpost' : known && i !== 5 ? `${s.bases[i].buildings.length} machines` : i === 5 ? 'Home orbit' : w.mineral + ' · ' + H.fuels[i + 1].name}</small></span>
           ${here ? I('target') : r ? `<strong>${n(r.dv)} m/s</strong>${I('right')}` : I('lock')}
         </button>`;
+          if (!r || i > s.reached || !H.researched(s, 'shuttle')) return route;
+          return `<div class="shuttle-route">${route}<button data-action="shuttle" data-value="${i}" aria-label="Free shuttle to ${w.name}">${I('fast')} Shuttle</button></div>`;
         })
         .join('')}</div>
       <p>${H.worlds[s.world].note}</p>`;
@@ -431,12 +438,17 @@
       [
         'solar',
         'Keep the factory running',
-        'A Solar array supplies 9 MW. A power shortage slows production. Connect matching machines edge to edge for a 50% speed bonus.',
+        'A Solar array starts at 9 MW. A power shortage slows production. Connect matching machines edge to edge for a 50% speed bonus.',
       ],
       [
         'pod',
         'Manage your outpost',
         'Select machines to upgrade, pause or recycle them for a full refund. All worlds share inventory, even while you fly.',
+      ],
+      [
+        'pod',
+        'Research new technology',
+        `Open the tech tree with K or tap the atom. Each new planet earns ${H.rewards.landing} research points (RP). Produce ${H.rewards.batch} alloy or fuel for 1 RP. Upgrades apply to every outpost.`,
       ],
     ],
     [
@@ -471,6 +483,7 @@
       ['Build machines', '1 – 4'],
       ['Rocket lab / map', 'R / G'],
       ['Inventory / manual', 'I / H'],
+      ['Tech tree', 'K'],
       ['Factory speed', 'T'],
       ['Boost in orbit', 'Hold Space'],
       ['Sound / menu', 'M / Esc'],
@@ -499,10 +512,12 @@
       ${save ? '<button class="link danger" data-action="reset">Start a new expedition</button>' : ''}
       <button class="primary wide" data-action="back">${playing ? 'Resume' : 'Done'}</button>`;
   }
-  function finish(s) {
+  function finish(s, flight) {
     return `<div class="victory"><span class="mission-star">${I('station')}</span>
       <span class="eyebrow">Expedition complete</span><h2>Welcome home!</h2>
       <p>Your factories on five worlds fueled the journey back to Haven Station.</p>
+      ${flight.discovery ? `<p class="good">${I('atom')} +${H.rewards.home} RP for your first return to Haven</p>` : ''}
+      ${flight.recovery ? `<p>Recovered ${spend('alloy', flight.recovery)} alloy from your rocket.</p>` : ''}
       <div class="row results"><span>Hops <b>${s.hops}</b></span><span>Top range <b>${n(s.best)} m/s</b></span><span>Machines <b>${s.bases.reduce((a, b) => a + b.buildings.length, 0)}</b></span></div>
       <button class="primary wide" data-action="continue">Keep exploring ${I('right')}</button>
       <button class="secondary wide" data-action="menu">Return to title</button></div>`;

@@ -47,7 +47,9 @@ test('the entire campaign works from starter supplies, including the final retur
     assert.ok(flight);
     for (const k of Object.keys(flight.perf.load)) assert.equal(s.stock[k], before[k] - flight.perf.load[k]);
     assert.equal(H.launch(s), null);
+    const rp = H.researchPoints(s);
     H.finish(s, flight);
+    assert.equal(H.researchPoints(s) - rp, i === 4 ? 10 : 6);
     console.log(
       H.worlds[i].name,
       'to',
@@ -99,12 +101,12 @@ test('site restrictions, adjacency, grid load, upgrades and refunds', () => {
   build(s, 'foundry', -1, 2);
   const [m, f] = b.buildings;
   assert.equal(H.partner(b, f), m);
-  assert.equal(H.rate(b, f, H.power(b)), 1.5);
+  assert.equal(H.rate(b, f, H.power(s)), 1.5);
   build(s, 'miner', 2, -2);
   build(s, 'refinery', 1, -2);
-  assert.equal(H.power(b).ratio, 8 / 11);
+  assert.equal(H.power(s).ratio, 8 / 11);
   build(s, 'solar', -3, 0);
-  assert.equal(H.power(b).ratio, 1);
+  assert.equal(H.power(s).ratio, 1);
   assert.equal(H.upgrade(s, m), false);
   assert.equal(H.recycle(s, b.buildings[4]), true);
   assert.ok(H.upgrade(s, m));
@@ -158,7 +160,7 @@ test('the power kit makes the first production line self-sufficient', () => {
   build(s, 'foundry', -1, 2);
   build(s, 'miner', 2, -2);
   build(s, 'refinery', 1, -2);
-  assert.deepEqual(H.power(H.current(s)), { supply: 12, demand: 11, ratio: 1 });
+  assert.deepEqual(H.power(s), { supply: 12, demand: 11, ratio: 1 });
   run(s, 25);
   assert.ok(H.assemble(s));
   assert.ok(H.preflight(s).ready);
@@ -237,4 +239,161 @@ test('a full warehouse never overflows, and pausing machines freezes production'
   const before = { ...s.stock };
   run(s, 5);
   assert.deepEqual(s.stock, before);
+});
+test('first landings and each 50 units made award research, visits and refunds do not', () => {
+  const s = H.newGame();
+  assert.equal(H.researchPoints(s), 0);
+  H.land(s, 0);
+  assert.equal(H.researchPoints(s), 6);
+  build(s, 'refinery', 1, -2);
+  s.stock.ice = 15;
+  run(s, 19.95);
+  assert.equal(H.researchPoints(s), 6);
+  H.tick(s, 0.05);
+  assert.equal(H.researchPoints(s), 7);
+  H.recycle(s, H.current(s).buildings[0]);
+  H.land(s, 1);
+  H.land(s, 0);
+  assert.equal(H.researchPoints(s), 13);
+});
+test('research requires its parent, world and full price and can only be bought once', () => {
+  const s = start();
+  assert.equal(H.research(s, 'constructor'), false);
+  assert.ok(H.research(s, 'drills'));
+  assert.equal(H.researchPoints(s), 0);
+  assert.equal(H.research(s, 'solar'), false);
+  s.crafted = 500;
+  assert.equal(H.research(s, 'drills'), false);
+  assert.equal(H.research(s, 'furnaces'), false);
+  H.land(s, 1);
+  assert.equal(H.research(s, 'catalysts'), false);
+  assert.equal(H.researchPoints(s), 16);
+  assert.ok(H.research(s, 'furnaces'));
+  assert.equal(H.researchPoints(s), 6);
+  assert.ok(H.research(s, 'solar'));
+  assert.equal(H.researchPoints(s), 0);
+});
+test('a pre-research expedition keeps its factories, earns back credit and saves its purchases', () => {
+  const s = start();
+  startBase(s);
+  H.land(s, 1);
+  s.crafted = 249;
+  const legacy = H.copy(s);
+  delete legacy.research;
+  const migrated = H.loadGame(legacy);
+  assert.deepEqual(migrated, s);
+  assert.equal(H.researchPoints(migrated), 16);
+  assert.ok(H.research(migrated, 'drills'));
+  const restored = H.loadGame(H.copy(migrated));
+  assert.deepEqual(restored, migrated);
+  assert.equal(H.researchPoints(restored), 10);
+  for (const research of [
+    'drills',
+    ['__proto__'],
+    ['furnaces'],
+    ['drills', 'drills'],
+    ['drills', 'solar', 'hulls'],
+    ['shuttle'],
+  ]) {
+    const damaged = { ...s, research };
+    assert.equal(H.validSave(damaged), false);
+    assert.deepEqual(H.loadGame(damaged), s);
+  }
+  assert.equal(H.validSave({ ...s, crafted: -1 }), false);
+});
+test('new drill and furnace recipes apply to older factories on another planet', () => {
+  const s = start();
+  build(s, 'miner', -2, 2);
+  build(s, 'foundry', -1, 2);
+  H.land(s, 1);
+  s.crafted = 200;
+  assert.ok(H.research(s, 'drills'));
+  assert.ok(H.research(s, 'furnaces'));
+  const alloy = s.stock.alloy;
+  run(s, 3.95);
+  assert.equal(s.mined, 3);
+  assert.equal(s.stock.ore, 1);
+  assert.equal(s.stock.alloy - alloy, 4);
+  assert.equal(s.crafted, 204);
+});
+test('solar cells scale with machine upgrades and catalysts reduce refinery demand', () => {
+  const s = start();
+  build(s, 'solar', -1, 0);
+  H.upgrade(s, H.current(s).buildings[0]);
+  build(s, 'refinery', 0, 1);
+  s.stock.ice = 2;
+  run(s, 5);
+  assert.equal(s.stock.rime, 0);
+  H.land(s, 1);
+  s.crafted = 200;
+  assert.ok(H.research(s, 'solar'));
+  assert.ok(H.research(s, 'catalysts'));
+  assert.equal(H.power(s, s.bases[0]).supply, 38);
+  run(s, 4);
+  assert.equal(s.stock.ice, 0);
+  assert.equal(s.stock.rime, 6);
+  assert.equal(s.stock.flare, 4);
+});
+test('rocket research changes lift, heat and range while preserving the fuel load', () => {
+  const s = start();
+  H.land(s, 1);
+  H.land(s, 2);
+  s.crafted = 3000;
+  s.blueprint = H.suggested(s);
+  const before = H.performanceOf(s);
+  assert.ok(H.research(s, 'hulls'));
+  const light = H.performanceOf(s);
+  assert.ok(Math.abs(light.dry - 9.6 * 0.85) < 1e-8);
+  assert.ok(light.twr > before.twr && light.dv > before.dv);
+  assert.ok(H.research(s, 'pumps'));
+  const boosted = H.performanceOf(s);
+  assert.ok(Math.abs(boosted.twr - light.twr * 1.15) < 0.02);
+  assert.ok(H.research(s, 'engines'));
+  assert.ok(Math.abs(H.performanceOf(s).dv - light.dv * 1.12) <= 1);
+  for (const id of ['solar', 'catalysts', 'cooling']) assert.ok(H.research(s, id));
+  const after = H.performanceOf(s);
+  assert.equal(after.heat, before.heat - 12);
+  assert.deepEqual(after.load, before.load);
+  H.assemble(s);
+  s.stock = { ...s.stock, ...after.load };
+  const flight = H.launch(s);
+  assert.deepEqual(flight.perf, after);
+});
+test('recovery returns half the launched frame only on arrival, including at Haven', () => {
+  const s = start();
+  s.crafted = 3200;
+  H.land(s, 1);
+  H.land(s, 2);
+  for (const id of ['drills', 'furnaces', 'salvage']) assert.ok(H.research(s, id));
+  for (const cost of [36, 50, 64]) {
+    s.blueprint = H.suggested(s);
+    s.stock.alloy = 100;
+    Object.assign(s.stock, H.performanceOf(s).load);
+    assert.ok(H.assemble(s));
+    const f = H.launch(s);
+    assert.equal(s.stock.alloy, 100 - cost);
+    H.finish(s, f, 2);
+    assert.equal(s.stock.alloy, 100 - cost / 2 + 2 + (s.won ? 0 : 16));
+  }
+});
+test('the shuttle requires all three branches and only visits known outposts for free', () => {
+  const s = start();
+  s.crafted = 5000;
+  for (let i = 1; i <= 3; i++) H.land(s, i);
+  assert.ok(H.assemble(s));
+  assert.equal(H.shuttle(s, 1), false);
+  for (const id of ['drills', 'furnaces', 'salvage', 'hulls', 'pumps', 'engines', 'solar', 'catalysts'])
+    assert.ok(H.research(s, id));
+  assert.equal(H.research(s, 'shuttle'), false);
+  assert.ok(H.research(s, 'cooling'));
+  assert.ok(H.research(s, 'shuttle'));
+  const original = H.copy(s);
+  for (const i of [-1, 1.5, 3, 4, 5]) assert.equal(H.shuttle(s, i), false);
+  assert.deepEqual(s, original);
+  assert.ok(H.shuttle(s, 1));
+  assert.equal(s.world, 1);
+  assert.equal(s.target, 3);
+  assert.ok(H.validSave(s));
+  assert.ok(H.shuttle(s, 3));
+  assert.deepEqual(s, original);
 });

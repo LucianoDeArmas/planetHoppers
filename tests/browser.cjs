@@ -93,6 +93,30 @@ async function test() {
     await click('[data-action=depart]');
     await drop();
     assert.equal((await state()).stock.alloy, 24);
+    const tech = (id) => '[data-tech="' + id + '"]';
+    const purchase = '#overlay [data-action=research]';
+    assert.equal(await page.locator('#rp').count(), 1, 'Missing research control on the surface');
+    assert.equal(await page.locator('#rp').innerText(), '6');
+    await key('k');
+    await key('ArrowDown');
+    assert.equal(await page.locator(tech('furnaces')).getAttribute('aria-pressed'), 'true');
+    assert.ok(await page.locator(purchase).isDisabled());
+    await click(tech('drills'));
+    assert.deepEqual(await page.locator('.tech-change b').allTextContents(), ['2', '3']);
+    await click(purchase);
+    assert.ok(await page.locator(purchase).isDisabled());
+    assert.deepEqual((await state()).research, ['drills']);
+    await click(tech('solar'));
+    assert.ok(await page.locator(purchase).isDisabled());
+    await key('Escape');
+    assert.equal(await page.locator('#rp').innerText(), '0');
+    await page.reload();
+    await click('#start');
+    await phase('surface');
+    await click('[data-action=tree]');
+    assert.equal(await page.locator(tech('drills')).getAttribute('data-state'), 'owned');
+    await key('k');
+    await wait(500);
     await click('.speed');
     await click('.speed');
     for (let i = 0; i < 5; i++) {
@@ -107,6 +131,9 @@ async function test() {
       await build('refinery', x - Math.sign(x), z);
       if (i === 0) {
         await build('solar', -3, 0);
+        await click('[data-action=tree]');
+        await page.waitForFunction(() => Number(document.querySelector('#rp').textContent) > 0);
+        await key('Escape');
         await wait(950);
         await click('.activity[data-x="-2"][data-z="2"]');
         await click('[data-action=switch]');
@@ -202,6 +229,38 @@ async function test() {
     assert.equal(revisit.world, 0);
     assert.equal(revisit.bases[0].buildings.length, 5);
     assert.equal(revisit.hops, 6);
+    assert.deepEqual(revisit.research, ['drills']);
+    await rocket();
+    await click('[data-action=tree]');
+    for (const id of [
+      'furnaces',
+      'salvage',
+      'solar',
+      'catalysts',
+      'cooling',
+      'hulls',
+      'pumps',
+      'engines',
+      'shuttle',
+    ]) {
+      await click(tech(id));
+      if (id === 'hulls')
+        assert.deepEqual(await page.locator('.tech-change b').allTextContents(), ['11.4 t', '10.6 t']);
+      const range = id === 'engines' ? await page.locator('.tech-change b').allTextContents() : null;
+      if (range) assert.equal(range[0], await page.locator('#perf-0').textContent());
+      await page.locator(purchase).click({ timeout: 45000 });
+      assert.ok((await state()).research.includes(id), id + ' was not saved');
+      if (range) assert.equal(range[1], await page.locator('#perf-0').textContent());
+    }
+    await key('Escape');
+    await key('Escape');
+    await click('.map-tool');
+    await click('[data-action=shuttle][data-value="3"]');
+    await phase('surface');
+    const visit = await state();
+    assert.equal(visit.world, 3);
+    assert.equal(visit.hops, 6);
+    assert.equal(visit.research.length, 10);
     await click('#settings');
     await click('[data-action=reset]');
     await click('[data-action=confirm-reset]');
@@ -216,6 +275,12 @@ async function test() {
     await page.tap('.skip');
     await phase('surface');
     assert.equal((await state()).stock.alloy, 20);
+    assert.deepEqual((await state()).research, []);
+    await page.tap('[data-action=tree]');
+    await page.tap(tech('solar'));
+    await page.tap(purchase);
+    assert.deepEqual((await state()).research, ['solar']);
+    await page.tap('#overlay [data-action=back]');
     await page.tap('.tool[data-kind="miner"]');
     await page.tap('.deposit-label.recommend');
     assert.equal((await state()).bases[0].buildings[0].kind, 'miner');
@@ -224,7 +289,7 @@ async function test() {
     await wait(465);
     assert.ok(await page.locator('#flight-go').isVisible());
     noErrors();
-    console.log('Browser campaign, interrupted flight, return visit, reset and touch controls passed.');
+    console.log('Campaign, recovery, all technologies, shuttle, reset and touch controls passed.');
   } finally {
     await browser.close();
   }

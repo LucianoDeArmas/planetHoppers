@@ -1,6 +1,7 @@
 (function (root) {
   'use strict';
   const glyphs = {
+    atom: '<g stroke-width="1.55"><ellipse cx="12" cy="12" rx="11" ry="4.2"/><ellipse cx="12" cy="12" rx="11" ry="4.2" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="11" ry="4.2" transform="rotate(-60 12 12)"/></g><circle cx="12" cy="12" r="1.85" fill="currentColor" stroke="none"/>',
     rocket:
       '<path d="M9 15 6 12c2-5 8-10 15-10 0 7-5 13-10 15zM6 12l-4-1 4-4 5-1m0 11 1 5 4-4 1-6M7 17l-4 4m0-4-1 1m5 3-1 1"/><circle cx="15" cy="8" r="2"/>',
     fast: '<path d="m5 6 6 6-6 6m8-12 6 6-6 6" stroke-width="3"/>',

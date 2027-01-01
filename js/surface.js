@@ -432,7 +432,7 @@
       }
       pad.animate(t);
       pod.animate(t, drop < 0 ? 1 : smooth((drop - 0.82) / 0.18));
-      const speed = H.power(b).ratio;
+      const speed = H.power(state, b).ratio;
       for (const inst of instances) {
         const { m, g } = inst;
         if (inst.grow < 1) {

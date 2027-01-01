@@ -140,7 +140,6 @@
       cost: 5,
       power: 3,
       time: 3,
-      tip: 'Smelts 2 iron into 3 alloy for construction.',
     },
     refinery: {
       name: 'Refinery',
@@ -156,7 +155,6 @@
       cost: 4,
       power: -9,
       time: 0,
-      tip: 'Generates 9 MW for your grid.',
     },
   };
   const recipes = [
@@ -169,6 +167,103 @@
   const pad = { x: 1, z: 0, kind: 'pad' },
     pod = { x: -2, z: 0, kind: 'pod' };
   const maxStock = 999;
+  const rewards = { landing: 6, home: 10, batch: 50 };
+  // Each row becomes available on a new world. The three branches meet at the shuttle.
+  const technologies = {
+    drills: {
+      name: 'Deep drills',
+      cost: 6,
+      world: 0,
+      requires: [],
+      effect: 'Miners extract 3 units per cycle, up from 2.',
+    },
+    solar: {
+      name: 'Solar cells',
+      cost: 6,
+      world: 0,
+      requires: [],
+      effect: 'Each solar array generates 15 MW at Mk 1, up from 9 MW. Upgrades double that output.',
+    },
+    hulls: {
+      name: 'Light hulls',
+      cost: 6,
+      world: 0,
+      requires: [],
+      effect: 'Cut dry mass by 15% for better lift and range with the same fuel load.',
+    },
+    furnaces: {
+      name: 'Arc furnaces',
+      cost: 10,
+      world: 1,
+      requires: ['drills'],
+      effect: 'Turn 2 iron into 4 alloy per foundry cycle, up from 3 alloy.',
+    },
+    catalysts: {
+      name: 'Catalysts',
+      cost: 10,
+      world: 1,
+      requires: ['solar'],
+      effect: 'Refineries use 2 minerals per batch, down from 3. Fuel output stays the same.',
+    },
+    pumps: {
+      name: 'Turbopumps',
+      cost: 10,
+      world: 1,
+      requires: ['hulls'],
+      effect: 'Boost engine and booster thrust by 15% to lift heavier rockets.',
+    },
+    salvage: {
+      name: 'Recovery',
+      cost: 14,
+      world: 2,
+      requires: ['furnaces'],
+      effect: 'Recover half the alloy in your rocket frame after every successful flight.',
+    },
+    cooling: {
+      name: 'Cryogenics',
+      cost: 14,
+      world: 2,
+      requires: ['catalysts'],
+      effect: 'Reduce chamber heat by 12 percentage points to fly hotter fuel blends.',
+    },
+    engines: {
+      name: 'Ion engines',
+      cost: 14,
+      world: 2,
+      requires: ['pumps'],
+      effect: 'Extend rocket range by 12% without extra tanks or fuel.',
+    },
+    shuttle: {
+      name: 'Shuttle network',
+      cost: 18,
+      world: 3,
+      requires: ['salvage', 'cooling', 'engines'],
+      effect: 'Use the star map to travel freely between your outposts. Your rockets stay on their pads.',
+    },
+  };
+  const researched = (s, id) => s.research.includes(id);
+  // Derive the balance from lifetime totals, so old saves get full credit and
+  // neither reloading a checkpoint nor revisiting a world can repeat a reward.
+  function researchPoints(s) {
+    const earned =
+      s.bases.length * rewards.landing + Math.floor(s.crafted / rewards.batch) + (s.won ? rewards.home : 0);
+    return earned - s.research.reduce((spent, id) => spent + technologies[id].cost, 0);
+  }
+  function eligible(s, id) {
+    const tech = technologies[id];
+    return s.reached >= tech.world && tech.requires.every((parent) => researched(s, parent));
+  }
+  function techState(s, id, points = researchPoints(s)) {
+    if (researched(s, id)) return 'owned';
+    if (!eligible(s, id)) return 'locked';
+    return points < technologies[id].cost ? 'short' : 'ready';
+  }
+  function research(s, id) {
+    if (typeof id !== 'string' || !Object.hasOwn(technologies, id) || techState(s, id) !== 'ready')
+      return false;
+    s.research.push(id);
+    return true;
+  }
   const copy = (x) => JSON.parse(JSON.stringify(x));
   const grade = (m) => 2 ** (m.level - 1);
   const inside = (x, z) => Number.isInteger(x) && Number.isInteger(z) && Math.abs(x) <= 4 && Math.abs(z) <= 3;
@@ -191,6 +286,7 @@
       best: 0,
       mined: 0,
       crafted: 0,
+      research: [],
     };
   }
   function baseFor(i) {
@@ -343,15 +439,15 @@
     add(s, 'alloy', upgradeCost(m));
     return true;
   }
-  function flow(b, m) {
+  function flow(s, b, m) {
     switch (m.kind) {
       case 'miner':
-        return { input: {}, output: { [m.source]: 2 } };
+        return { input: {}, output: { [m.source]: researched(s, 'drills') ? 3 : 2 } };
       case 'foundry':
-        return { input: { ore: 2 }, output: { alloy: 3 } };
+        return { input: { ore: 2 }, output: { alloy: researched(s, 'furnaces') ? 4 : 3 } };
       case 'refinery':
         return {
-          input: { [worlds[b.id].ore]: 3 },
+          input: { [worlds[b.id].ore]: researched(s, 'catalysts') ? 2 : 3 },
           output: b.id === 0 ? { rime: 6, flare: 4 } : { [fuels[b.id + 1].id]: 8 },
         };
       default:
@@ -365,12 +461,15 @@
       b.buildings.find((n) => n.kind === 'miner' && n.active && n.source === feed && adjacent(n, m)) || null
     );
   }
-  function power(b) {
+  function machinePower(s, m) {
+    return (m.kind === 'solar' && researched(s, 'solar') ? -15 : machines[m.kind].power) * grade(m);
+  }
+  function power(s, b = current(s)) {
     let supply = b.cell ? 12 : 8,
       demand = 0;
     for (const m of b.buildings) {
       if (!m.active) continue;
-      const watts = machines[m.kind].power * grade(m);
+      const watts = machinePower(s, m);
       if (watts < 0) supply -= watts;
       else demand += watts;
     }
@@ -386,7 +485,7 @@
   function machineState(s, b, m) {
     if (!m.active) return 'Paused';
     if (m.kind === 'solar') return 'Generating';
-    const { input, output } = flow(b, m);
+    const { input, output } = flow(s, b, m);
     if (!has(s, input)) return 'Waiting for ' + items[Object.keys(input)[0]].name;
     if (Object.keys(output).every((k) => s.stock[k] >= maxStock)) return 'Storage full';
     return 'Producing';
@@ -396,11 +495,11 @@
     if (s.world < 0 || dt <= 0) return;
     s.elapsed += dt;
     for (const b of s.bases) {
-      const p = power(b);
+      const p = power(s, b);
       b.age += dt;
       for (const m of b.buildings) {
         if (!m.active || m.kind === 'solar') continue;
-        const { input, output } = flow(b, m);
+        const { input, output } = flow(s, b, m);
         if (!has(s, input) || Object.keys(output).every((k) => s.stock[k] >= maxStock)) continue;
         m.progress += (dt * rate(b, m, p)) / machines[m.kind].time;
         while (m.progress >= 1 - 1e-9 && has(s, input)) {
@@ -408,7 +507,7 @@
           for (const k in output) add(s, k, output[k]);
           m.progress = Math.max(0, m.progress - 1);
           m.cycles++;
-          if (m.kind === 'miner') s.mined += 2;
+          if (m.kind === 'miner') s.mined += output[m.source];
           else s.crafted += Object.values(output).reduce((a, v) => a + v, 0);
         }
       }
@@ -427,6 +526,11 @@
     s.world = index;
     s.target = index === s.reached ? index + 1 : s.reached;
     return true;
+  }
+  function shuttle(s, target) {
+    if (!researched(s, 'shuttle') || !Number.isInteger(target) || target === s.world || !s.bases[target])
+      return false;
+    return land(s, target);
   }
   function route(s, target = s.target) {
     if (target < 0 || target === s.world || target > s.reached + 1 || target > worlds.length) return null;
@@ -493,17 +597,17 @@
   }
   function performanceOf(s, bp = s.blueprint) {
     const { tanks, pairs, mix } = bp;
-    const dry = 4 + 1.4 * tanks + 1.4 * pairs,
+    const dry = (4 + 1.4 * tanks + 1.4 * pairs) * (researched(s, 'hulls') ? 0.85 : 1),
       propellant = tanks * 6 + pairs * 4,
       wet = dry + propellant;
     const blend = (field) => mix.reduce((sum, n, i) => sum + (n * fuels[i][field]) / 100, 0);
     const match = Math.min(mix[0] / 60, mix[1] / 40);
     const resonance = Math.min(mix[3] / 60, mix[4] / 40);
     const speed = blend('speed') * (1 + match * 0.08 + resonance * 0.05);
-    const dv = Math.round(speed * Math.log(wet / dry));
-    const twr =
-      Math.floor(((blend('force') * (15 + pairs * 17)) / wet / worlds[s.world].gravity) * 100) / 100;
-    const heat = Math.round(blend('heat') - pairs * 2 - resonance * 8);
+    const dv = Math.round(speed * Math.log(wet / dry) * (researched(s, 'engines') ? 1.12 : 1));
+    const thrust = blend('force') * (15 + pairs * 17) * (researched(s, 'pumps') ? 1.15 : 1);
+    const twr = Math.floor((thrust / wet / worlds[s.world].gravity) * 100) / 100;
+    const heat = Math.round(blend('heat') - pairs * 2 - resonance * 8) - (researched(s, 'cooling') ? 12 : 0);
     const volume = propellant * 5;
     const load = {};
     // Valve detents and tank modules give half-liter increments, exactly representable in JS.
@@ -530,6 +634,9 @@
       );
     return { r, perf, errors, missing, ready: !errors.length };
   }
+  function recovery(s) {
+    return researched(s, 'salvage') ? frameCost(s.blueprint) / 2 : 0;
+  }
   function launch(s) {
     const result = preflight(s);
     if (!result.ready) return null;
@@ -537,9 +644,17 @@
     current(s).frame = null;
     s.hops++;
     s.best = Math.max(s.best, result.perf.dv);
-    return { from: s.world, target: s.target, bp: copy(s.blueprint), perf: result.perf };
+    return {
+      from: s.world,
+      target: s.target,
+      bp: copy(s.blueprint),
+      perf: result.perf,
+      recovery: recovery(s),
+      discovery: result.r.outbound && !s.won,
+    };
   }
   function finish(s, flight, bonus = 0) {
+    bonus += flight.recovery;
     if (flight.target === worlds.length) {
       s.won = true;
       add(s, 'alloy', bonus);
@@ -565,7 +680,7 @@
       ];
     if (!hasM('refinery'))
       return ['Refine propellant', 'Place a Refinery by the ' + w.mineral + ' miner.', 'refinery', w.ore];
-    if (power(b).ratio < 1) return ['Boost your grid', 'Add a Solar array to restore full speed.', 'solar'];
+    if (power(s).ratio < 1) return ['Boost your grid', 'Add a Solar array to restore full speed.', 'solar'];
     if (s.won) return ['Free exploration', 'Keep building or fly to another world.', 'atlas'];
     if (s.world < s.reached)
       return [
@@ -575,6 +690,13 @@
       ];
     if (!b.frame) return ['Build your rocket', 'Open Rocket to size and assemble your frame.', 'rocket'];
     return ['Depart for ' + route(s).dest.name, 'Tune the fuel blend and pass the flight checks.', 'rocket'];
+  }
+  function loadGame(data) {
+    if (validSave(data)) return data;
+    // Earlier expeditions have no research field. A damaged research list can
+    // also be reset independently, returning the points to the player.
+    const restored = { ...data, research: [] };
+    return validSave(restored) ? restored : newGame();
   }
   function validSave(s) {
     try {
@@ -586,6 +708,15 @@
         s.world > s.reached ||
         s.reached >= worlds.length ||
         s.bases.length !== s.reached + 1 ||
+        !Number.isSafeInteger(s.crafted) ||
+        s.crafted < 0 ||
+        typeof s.won !== 'boolean' ||
+        !Array.isArray(s.research) ||
+        new Set(s.research).size !== s.research.length ||
+        !s.research.every(
+          (id) => typeof id === 'string' && Object.hasOwn(technologies, id) && eligible(s, id)
+        ) ||
+        researchPoints(s) < 0 ||
         !route(s)
       )
         return false;
@@ -645,11 +776,18 @@
     pad,
     pod,
     maxStock,
+    rewards,
+    technologies,
+    researched,
+    researchPoints,
+    techState,
+    research,
     copy,
     grade,
     inside,
     adjacent,
     newGame,
+    loadGame,
     current,
     getAt,
     checkSite,
@@ -658,12 +796,14 @@
     upgrade,
     recycle,
     flow,
+    machinePower,
     partner,
     power,
     rate,
     machineState,
     tick,
     land,
+    shuttle,
     route,
     suggested,
     frameCost,
@@ -674,6 +814,7 @@
     setValve,
     performanceOf,
     preflight,
+    recovery,
     launch,
     finish,
     objective,

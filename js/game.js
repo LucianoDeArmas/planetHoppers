@@ -42,8 +42,7 @@
     still: matchMedia('(prefers-reduced-motion: reduce)').matches,
     ...read(prefsKey),
   };
-  let s = read(storeKey);
-  if (!H.validSave(s)) s = H.newGame();
+  let s = H.loadGame(read(storeKey));
   let mode = 'menu',
     panel = '',
     modal = '',
@@ -198,6 +197,7 @@
       UI.placement(s, tool);
     }
     UI.updateBar(s);
+    if (modal === 'tree') TechTree.update(s);
     UI.updateTools(s, tool, task);
     if (panel === 'entity') UI.updateEntity(s, selected);
     if (panel === 'rocket') UI.updateDesign(s, tab, testTimer > 0);
@@ -349,6 +349,20 @@
     if (modal === 'settings') lastModal = 'settings';
     modalWindow('manual', UI.manual(page), 'manual');
   }
+  function openTree() {
+    modalWindow('tree', TechTree.view(s), 'tech-dialog');
+    TechTree.update(s);
+  }
+  function unlock(id) {
+    if (!H.research(s, id)) return;
+    save();
+    Sfx.cue('accept');
+    UI.toolbar(s);
+    // A purchase can change an open machine recipe, map route or flight test.
+    if (panel) showPanel(panel, selected, true);
+    else refreshUI(true);
+    TechTree.focusNode(id);
+  }
   function escape() {
     if (modal) back();
     else if (mode === 'surface' && (panel || tool)) place('');
@@ -438,11 +452,11 @@
     const first = !flight;
     enterField();
     Sfx.cue('dock');
-    toast(
-      first
-        ? 'Touchdown on Verdant'
-        : `${H.worlds[s.world].name} · Landed${payout ? ' with ' + payout + ' bonus alloy' : ''}`
-    );
+    const report = ['Touchdown on ' + H.worlds[s.world].name];
+    if (first || flight.discovery) report.push('+' + H.rewards.landing + ' RP for the tech tree');
+    if (payout) report.push('+' + payout + ' bonus alloy');
+    if (flight?.recovery) report.push('+' + flight.recovery + ' alloy recovered');
+    toast(report.join(' · '));
     flight = null;
   }
   function skipDrop() {
@@ -498,7 +512,7 @@
       setMode('won');
       save();
       Sfx.cue('accept');
-      modalWindow('won', UI.finish(s));
+      modalWindow('won', UI.finish(s, flight));
       return;
     }
     drop();
@@ -594,11 +608,17 @@
       case 'manual-page':
         manual(val);
         return;
+      case 'technology':
+        if (modal === 'tree') TechTree.update(s, el.dataset.tech);
+        return;
+      case 'research':
+        if (modal === 'tree') unlock(key);
+        return;
       case 'reset':
         lastModal = 'settings';
         modalWindow(
           'reset',
-          `<header><h2>Start over?</h2>${UI.close('back')}</header><p>This erases your saved factories, rocket and flight progress on this device.</p>
+          `<header><h2>Start over?</h2>${UI.close('back')}</header><p>This erases your factories, rockets, research and flight progress on this device.</p>
           <button class="secondary wide" data-action="back">Keep my expedition</button><button class="link danger" data-action="confirm-reset">Erase save and start over</button>`
         );
         return;
@@ -684,6 +704,17 @@
         break;
       case 'atlas':
         showPanel('atlas');
+        break;
+      case 'tree':
+        openTree();
+        break;
+      case 'shuttle':
+        if (H.shuttle(s, val)) {
+          releaseField();
+          enterField();
+          Sfx.cue('dock');
+          toast('Shuttle arrived on ' + H.worlds[val].name);
+        }
         break;
       case 'route':
         if (H.route(s, val)) {
@@ -898,6 +929,11 @@
       e.preventDefault();
       return;
     }
+    if (modal === 'tree') {
+      if (key === 'k' && !e.repeat) back();
+      else TechTree.navigate(s, e);
+      return;
+    }
     if (modal) return;
     if (
       e.target.matches('input') &&
@@ -940,6 +976,7 @@
       }
       if (key === 'c') field.center();
       if (key === 'h') manual();
+      if (key === 'k') openTree();
       if (key === 't') runAction('speed', $('time-rate'));
       if (key === '+' || key === '=') field.zoom(1.22);
       if (key === '-') field.zoom(0.82);
@@ -970,7 +1007,7 @@
   });
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   function tick(dt) {
-    if (mode === 'menu' || mode === 'won' || modal || document.hidden) return;
+    if (mode === 'menu' || mode === 'won' || (modal && modal !== 'tree') || document.hidden) return;
     if (mode === 'hangar') {
       if (boarding >= 0) {
         boarding += dt / (prefs.still ? 0.135 : 1.075);
@@ -994,7 +1031,7 @@
         refreshUI();
       }
       if (testTimer > 0) testTimer = Math.max(0, testTimer - dt);
-      Sfx.engine(testTimer > 0 ? 0.5 : 0);
+      Sfx.engine(!modal && testTimer > 0 ? 0.5 : 0);
     } else travelTick(dt);
   }
   let last = performance.now();
