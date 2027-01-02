@@ -1,0 +1,1458 @@
+/* Hangar, Rocket Lab and flight school */
+.menu-manual {
+  justify-self: center;
+  color: #d1e8ff;
+  min-height: 32px;
+  font-size: 16px;
+  font-weight: 700;
+  text-shadow: 0 2px 5px #081226;
+}
+.menu-manual .icon {
+  color: var(--ice);
+}
+.pod-choice {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+.pod-choice .secondary {
+  padding-inline: 14px;
+}
+#panel .flight-buttons.flight-ready {
+  display: grid;
+  grid-template-columns: 1fr 0.84fr 1.43fr;
+  gap: 7px;
+}
+#panel .flight-buttons.flight-ready button {
+  font-size: 15px;
+  padding-inline: 4px;
+  gap: 5px;
+  white-space: nowrap;
+}
+#panel .flight-ready .primary {
+  font-size: 16px;
+}
+@media (max-width: 720px) {
+  .manifest .primary {
+    padding-inline: 12px;
+  }
+  .manifest .secondary {
+    padding-inline: 9px;
+  }
+  .kits button {
+    padding-inline: 9px;
+  }
+}
+@media (max-aspect-ratio: 94/100) {
+  .pod-choice {
+    width: 100%;
+  }
+  .pod-choice .primary {
+    flex: 1;
+  }
+  .pod-choice .secondary {
+    padding-inline: 17px;
+  }
+}
+@media (max-height: 570px) and (min-aspect-ratio: 94/100) {
+  .menu-manual {
+    min-height: 22px;
+    font-size: 14px;
+  }
+  .pod-choice button {
+    min-height: 38px;
+  }
+}
+@media (max-width: 560px) and (min-aspect-ratio: 94/100) {
+  .manifest {
+    gap: 4px;
+    padding: 5px;
+  }
+  .kits button {
+    padding: 4px;
+  }
+  .kits .item,
+  .manifest .primary .icon {
+    display: none;
+  }
+  .manifest .primary,
+  .manifest .secondary {
+    font-size: 14px;
+    padding-inline: 6px;
+  }
+}
+.dialog.school,
+.dialog.pilot-pause {
+  width: min(604px, 100%);
+}
+.school-worlds,
+.school-lessons,
+.pilot-help,
+.touch-stats {
+  display: grid;
+  gap: 9px;
+}
+.school-worlds {
+  grid-template-columns: repeat(5, 1fr);
+}
+.school-worlds button,
+.school-lessons button,
+.touch-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #0c1d34b8;
+  padding: 12px 5px;
+  min-width: 0;
+}
+.school-worlds button[aria-pressed='true'] {
+  border-color: #ffc16d;
+  box-shadow: inset 0 0 0 1px #ff9f39;
+  background: linear-gradient(#86491e99, #4f2d2599);
+}
+.school-worlds b {
+  margin-top: 5px;
+}
+.school-worlds small,
+.school-lessons small {
+  color: #c1d6ec;
+  line-height: 1.3;
+}
+.school-lessons,
+.pilot-help {
+  grid-template-columns: 1fr 1fr;
+}
+.school-lessons button {
+  text-align: left;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 16px;
+  background: linear-gradient(#214a6c, #132d4e);
+  border-color: #8cd6ff6e;
+}
+.school-lessons button:hover,
+.school-worlds button:hover {
+  border-color: var(--ice);
+}
+.school-lessons span,
+.school-lessons b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.school-lessons span {
+  color: var(--ice);
+  font-size: 14px;
+  font-weight: 700;
+}
+.school-lessons b {
+  font: var(--display);
+  font-size: 19px;
+}
+.school-lessons b .icon {
+  font-size: 13px;
+  color: var(--orange);
+}
+.school-lessons small {
+  font-size: 15px;
+}
+.pilot-help {
+  gap: 0 19px;
+}
+.pilot-help > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+  font-size: 14px;
+  gap: 4px;
+}
+.pilot-help b {
+  color: var(--ice);
+}
+.pilot-options {
+  display: flex;
+  gap: 8px;
+}
+.pilot-options button.secondary {
+  flex: auto;
+  padding: 7px;
+}
+.pilot-options .square {
+  flex-shrink: 0;
+}
+.pilot-result {
+  display: grid;
+  gap: 13px;
+  text-align: center;
+}
+.pilot-result .eyebrow {
+  display: block;
+}
+.pilot-result h2 {
+  font-size: 33px;
+}
+.pilot-result .primary.wide {
+  margin-top: 4px;
+}
+.touch-stats {
+  grid-template-columns: repeat(3, 1fr);
+}
+.touch-stats b {
+  font-size: 18px;
+}
+.touch-stats small,
+.touch-stats em {
+  color: #bcd5ee;
+  font-size: 14px;
+  font-style: normal;
+}
+@media (max-width: 570px) {
+  .school-worlds,
+  .school-lessons,
+  .touch-stats {
+    gap: 5px;
+  }
+  .school-worlds button {
+    font-size: 13px;
+    padding: 8px 0;
+  }
+  .school-worlds b {
+    margin-top: 2px;
+  }
+  .school-worlds .globe {
+    width: 27px;
+    height: 27px;
+  }
+  .school-lessons,
+  .pilot-help {
+    grid-template-columns: 1fr;
+  }
+  .school-lessons button {
+    padding: 10px 12px;
+    gap: 5px;
+  }
+  .school-lessons b {
+    font-size: 17px;
+  }
+  .school-lessons small,
+  .touch-stats small,
+  .touch-stats em {
+    font-size: 13px;
+  }
+  .touch-stats b {
+    font-size: 16px;
+  }
+  .pilot-help > div {
+    padding: 3px 0;
+  }
+  .pilot-options {
+    font-size: 14px;
+  }
+}
+/* In-flight instruments. Empty areas pass pointer input through to the camera. */
+#pilot-ui {
+  --gap: clamp(14px, 1.65vmax, 32px);
+  --ball: clamp(132px, 17.5vh, 164px);
+  --edge: clamp(164px, 16vw, 250px);
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  pointer-events: none;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.18;
+  background: linear-gradient(#020a1e52, transparent 20%, transparent 73%, #06102a5e);
+}
+.flight-glass,
+#pilot-stick {
+  background: linear-gradient(155deg, #142f4dda, #071931ea);
+  border: 1px solid #afdfff50;
+  box-shadow:
+    inset 0 1px #c2eaff17,
+    0 3px 11px #020d2042;
+  border-radius: 14px;
+}
+#pilot-ui button {
+  font-weight: 700;
+  gap: 7px;
+  touch-action: none;
+}
+#pilot-ui .flight-glass:hover:enabled {
+  border-color: #b1e4ffae;
+}
+#pilot-ui kbd,
+.dialog.school kbd {
+  display: inline-grid;
+  place-items: center;
+  font:
+    700 12px/1.2 Barlow,
+    sans-serif;
+  color: inherit;
+  background: #badfff19;
+  min-width: 20px;
+  height: 21px;
+  padding: 0 5px;
+  border: 1px solid #d2e5ff4d;
+  box-shadow: 0 1px #c0d5ff2b;
+  border-radius: 5px;
+}
+.pilot-route,
+.pilot-director,
+.pilot-actions,
+#pilot-map,
+.pilot-readouts,
+.flight-stick,
+.flight-console,
+.flight-burn,
+.pilot-controls-hint,
+#pilot-marker {
+  position: absolute;
+}
+.pilot-route,
+.pilot-director,
+.pilot-actions {
+  top: var(--gap);
+}
+.pilot-route {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  left: var(--gap);
+  padding: 11px 15px;
+  min-height: 66px;
+}
+.pilot-route small,
+.pilot-readouts > small,
+.flight-stick small,
+.pilot-controls-hint {
+  color: #accce9;
+  font-size: 11px;
+  letter-spacing: 1.45px;
+  text-transform: uppercase;
+  font-weight: 800;
+}
+.pilot-route strong {
+  display: block;
+  font: var(--display);
+  font-size: 21px;
+  line-height: 1.18;
+}
+#pilot-distance {
+  font-size: 16px;
+  color: #77f4da;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+  margin-left: 5px;
+}
+.pilot-director {
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  display: grid;
+  gap: 5px;
+  padding: 11px 23px;
+  min-width: 318px;
+  max-width: 43%;
+  border-top: 2px solid #6de3ff;
+  background: linear-gradient(160deg, #122b47df, #081a33ed);
+}
+#pilot-cue {
+  font: var(--display);
+  font-size: 23px;
+}
+#pilot-tip {
+  font-size: 15px;
+  color: #d1eaff;
+}
+.alert .pilot-director {
+  border-color: #ffa98d;
+  background: linear-gradient(#7c302eec, #4c1424f7);
+}
+.alert #pilot-cue {
+  color: #ffcfb8;
+}
+.pilot-actions {
+  right: var(--gap);
+  display: flex;
+  gap: 8px;
+}
+.pilot-actions button {
+  min-width: 46px;
+  height: 46px;
+  padding: 0 12px;
+  font-size: 15px;
+  border-radius: 12px;
+}
+.pilot-actions .icon {
+  font-size: 15px;
+  color: #b0dfff;
+}
+.pilot-actions [data-action='settings'] .icon {
+  color: #fff;
+}
+#pilot-map {
+  right: var(--gap);
+  top: calc(var(--gap) + 58px);
+  width: clamp(238px, 18.2vw, 330px);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(155deg, #0d243fe5, #061229e3);
+}
+#pilot-map > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+}
+#pilot-map-heading {
+  font-size: 15px;
+}
+#pilot-map-scale {
+  color: #9fc4e5;
+  font-size: 12px;
+  margin-left: auto;
+}
+#pilot-map .icon {
+  font-size: 11px;
+  color: #c2dbfe;
+}
+#route-trace {
+  width: 100%;
+  height: clamp(106px, 13.9vh, 179px);
+  display: block;
+  border-radius: 6px;
+  background: #04132e66;
+}
+#pilot-map .map-legend {
+  font-size: 12px;
+  color: #c5e2fa;
+  gap: 4px;
+  font-weight: 600;
+}
+.map-legend i {
+  width: 7px;
+  height: 7px;
+  border-radius: 100%;
+  background: #ffb457;
+}
+.map-legend i:nth-child(2) {
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed var(--ice);
+  border-radius: 0;
+  background: none;
+  margin-left: 6px;
+}
+.map-legend i:nth-child(3) {
+  background: #65f6cf;
+  margin-left: 6px;
+}
+.map-legend kbd {
+  margin-left: auto;
+}
+#pilot-ui #pilot-map.expanded {
+  z-index: 3;
+  top: 48%;
+  right: 50%;
+  transform: translate(50%, -50%);
+  width: min(830px, 85vw);
+  background: linear-gradient(155deg, #102444fc, #05122bfa);
+  border-color: #94dfff;
+  box-shadow: 0 14px 64px #0008;
+  padding: 16px;
+  gap: 12px;
+}
+#pilot-ui #pilot-map.expanded #route-trace {
+  height: min(54vh, 58vw);
+}
+.pilot-readouts {
+  pointer-events: none;
+  left: var(--gap);
+  top: calc(var(--gap) + 80px);
+  padding: 13px 16px;
+  width: clamp(166px, 13vw, 205px);
+}
+.alt-main {
+  font-size: 22px;
+  line-height: 1;
+  color: #9bcee8;
+  border-bottom: 1px solid var(--line);
+  padding: 4px 0 12px;
+  margin-bottom: 7px;
+}
+#pilot-altitude {
+  font: var(--display);
+  font-size: 36px;
+  color: #fff;
+}
+.pilot-stat,
+.pilot-orbit {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px;
+}
+.pilot-stat {
+  padding: 5px 0;
+  font-size: 14px;
+  color: #b3cee8;
+}
+.pilot-stat strong {
+  font-size: 13px;
+  color: white;
+  white-space: nowrap;
+}
+.pilot-stat b {
+  font-size: 17px;
+}
+.pilot-orbit {
+  font-size: 13px;
+  color: var(--ice);
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+#pilot-marker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transform: translate(-50%, -17px);
+  color: #86ffda;
+  filter: drop-shadow(0 2px 2px #031526a1);
+}
+#pilot-marker span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  font-size: 24px;
+  border-radius: 100%;
+  background: #0831376e;
+}
+#pilot-mark-label {
+  background: #061a2dd4;
+  border: 1px solid #8affd473;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+/* The artificial horizon sits between the throttle and propellant gauges. */
+.flight-console {
+  left: 50%;
+  bottom: var(--gap);
+  transform: translateX(-50%);
+  width: calc(var(--ball) + 306px);
+}
+.flight-meters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(var(--ball) + 14px);
+  padding: 13px 17px;
+  margin-bottom: calc(var(--ball) * 0.15);
+  background: linear-gradient(#173452ea, #091c36f5);
+}
+.flight-meters > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+}
+.flight-throttle > div,
+.flight-fuel > div:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: #c6dffc;
+  font-size: 14px;
+}
+#pilot-thrust,
+#pilot-fuel {
+  font-size: 19px;
+  color: #ffb85b;
+}
+#pilot-fuel {
+  color: var(--ok);
+}
+#pilot-trim {
+  appearance: none;
+  display: block;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  width: 100%;
+  margin: 0;
+  height: 20px;
+  background: linear-gradient(90deg, #ffaf4c var(--engine), #061325 var(--engine)) center/100% 8px no-repeat;
+}
+#pilot-trim::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 20px;
+  background: white;
+  border: 2px solid #ffae4b;
+  box-shadow: 0 1px 5px #0007;
+  border-radius: 4px;
+}
+#pilot-trim::-moz-range-thumb {
+  width: 10px;
+  height: 17px;
+  background: white;
+  border: 2px solid #ffae4b;
+  border-radius: 4px;
+}
+.fuel-bar {
+  height: 9px;
+  margin: 5px 0;
+  background: #061325;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.fuel-bar i {
+  display: block;
+  width: var(--fuel);
+  background: var(--ok);
+  height: 100%;
+}
+.fuel-low #pilot-fuel {
+  color: var(--error);
+}
+.fuel-low .fuel-bar i {
+  background: var(--error);
+}
+#pilot-ui [data-control='cut'] {
+  font-size: 13px;
+  padding: 2px 8px;
+  background: #47618273;
+  color: #daf0ff;
+  border-radius: 6px;
+}
+#pilot-ui [data-control='cut'] kbd {
+  height: 17px;
+  font-size: 11px;
+}
+#pilot-liters {
+  font-size: 14px;
+  color: #bdd7f6;
+  line-height: 21px;
+}
+.nav-sphere {
+  position: absolute;
+  top: calc((103px - var(--ball)) / 2);
+  left: 50%;
+  transform: translateX(-50%);
+  width: var(--ball);
+  height: var(--ball);
+  filter: drop-shadow(0 4px 6px #04101fc9);
+}
+#pilot-ball {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.flight-switches {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.flight-switches button {
+  min-width: 104px;
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.flight-stick,
+.flight-burn {
+  bottom: calc(var(--gap) + 23px);
+}
+.flight-stick {
+  left: calc(var(--gap) + 16px);
+}
+#pilot-stick {
+  position: relative;
+  touch-action: none;
+  pointer-events: auto;
+  cursor: grab;
+  width: clamp(122px, 15.5vh, 165px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #132643de 40%, #d5eaff69 41%, #122745b9 42%, #0c1d38b8 100%);
+}
+#pilot-stick:active {
+  cursor: grabbing;
+}
+#pilot-stick span,
+#pilot-stick i {
+  position: absolute;
+}
+#pilot-stick span {
+  color: #dbebff;
+  font-size: 13px;
+  font-weight: 800;
+  transform: translate(-50%, -50%);
+}
+#pilot-stick span:nth-child(1) {
+  left: 50%;
+  top: 11%;
+}
+#pilot-stick span:nth-child(2) {
+  left: 11%;
+  top: 50%;
+}
+#pilot-stick span:nth-child(3) {
+  left: 50%;
+  top: 89%;
+}
+#pilot-stick span:nth-child(4) {
+  left: 89%;
+  top: 50%;
+}
+#pilot-stick i {
+  top: 32.5%;
+  left: 32.5%;
+  width: 35%;
+  height: 35%;
+  border-radius: 50%;
+  border: 2px solid #86c8f5;
+  background: radial-gradient(circle at 40% 15%, #7cb6de, #32517d 77%);
+  box-shadow: 0 4px 10px #071321ae;
+}
+.flight-stick small,
+.pilot-controls-hint {
+  bottom: var(--gap);
+  text-align: center;
+  color: #e8f3ff;
+  text-shadow: 0 1px 5px #06122b;
+}
+.flight-stick small {
+  position: absolute;
+  bottom: -23px;
+  width: 100%;
+  left: 0;
+}
+.flight-burn,
+.pilot-controls-hint {
+  right: var(--gap);
+  width: clamp(196px, 16vw, 273px);
+}
+.flight-burn {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.flight-burn button {
+  height: 47px;
+}
+.flight-burn .primary {
+  grid-column: 1/-1;
+  height: 65px;
+  font: var(--display);
+  font-size: 22px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+#pilot-ui .flight-burn .primary kbd {
+  border-color: #341e2480;
+  background: #7a2d0726;
+  height: 23px;
+  text-transform: none;
+  font-size: 13px;
+}
+#pilot-ui .flight-burn .holding {
+  border-color: #7ef9d8;
+  background: linear-gradient(#7bf9df, #23c1ac);
+  color: #0b2831;
+  box-shadow:
+    0 0 18px #87ffe645,
+    inset 0 3px 7px #137f7f4d;
+  transform: translateY(2px);
+}
+#pilot-ui .flight-burn .primary.holding {
+  border-color: #ffd691;
+  background: #ffcd5e;
+  box-shadow:
+    0 0 21px #ffac3777,
+    inset 0 -2px #8c491a;
+}
+#pilot-ui .good {
+  color: var(--ok);
+}
+#pilot-ui .warn {
+  color: var(--error);
+}
+/* Smaller displays keep the ship in the clear between the gauges. */
+@media (max-width: 1070px), (max-height: 710px) {
+  #pilot-ui {
+    --gap: 12px;
+    --ball: 110px;
+  }
+  .pilot-route {
+    padding: 8px 11px;
+    gap: 9px;
+    min-height: 52px;
+  }
+  .pilot-route strong {
+    font-size: 18px;
+  }
+  .pilot-route small,
+  .pilot-readouts > small {
+    font-size: 10px;
+  }
+  #pilot-distance {
+    padding-left: 9px;
+    margin-left: 0;
+    font-size: 14px;
+  }
+  .pilot-director {
+    padding: 8px 13px;
+    min-width: 265px;
+    gap: 4px;
+  }
+  #pilot-cue {
+    font-size: 20px;
+  }
+  #pilot-tip {
+    font-size: 13px;
+  }
+  .pilot-actions button {
+    min-width: 40px;
+    height: 40px;
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+  #pilot-map {
+    top: calc(var(--gap) + 48px);
+    width: 210px;
+    padding: 8px;
+    gap: 6px;
+  }
+  #pilot-map-heading {
+    font-size: 14px;
+  }
+  #pilot-map-scale {
+    font-size: 11px;
+  }
+  #pilot-map .map-legend {
+    font-size: 11px;
+  }
+  #route-trace {
+    height: 94px;
+  }
+  .pilot-readouts {
+    top: calc(var(--gap) + 62px);
+    padding: 11px 12px;
+    width: 151px;
+  }
+  .pilot-stat {
+    padding: 3px 0;
+    font-size: 13px;
+  }
+  .pilot-stat b {
+    font-size: 15px;
+  }
+  #pilot-altitude {
+    font-size: 28px;
+  }
+  .alt-main {
+    font-size: 18px;
+    margin-bottom: 4px;
+    padding-bottom: 7px;
+  }
+  .pilot-orbit {
+    margin-top: 5px;
+    padding-top: 5px;
+    font-size: 12px;
+  }
+  .flight-console {
+    width: calc(var(--ball) + 258px);
+  }
+  .flight-meters {
+    padding: 9px 12px;
+    gap: calc(var(--ball) + 10px);
+  }
+  .flight-meters > div {
+    gap: 2px;
+  }
+  .nav-sphere {
+    top: calc((87px - var(--ball)) / 2);
+  }
+  .flight-switches button {
+    min-width: 76px;
+    padding-inline: 9px;
+    height: 34px;
+  }
+  .flight-burn,
+  .pilot-controls-hint {
+    width: 176px;
+  }
+  .flight-burn {
+    gap: 6px;
+  }
+  .flight-burn button {
+    height: 42px;
+    font-size: 14px;
+  }
+  .flight-burn .primary {
+    font-size: 18px;
+    height: 55px;
+    padding-inline: 0;
+  }
+  #pilot-ui .flight-burn .primary kbd {
+    font-size: 12px;
+  }
+  .flight-stick {
+    left: var(--gap);
+  }
+  #pilot-stick {
+    width: 110px;
+  }
+}
+@media (max-width: 800px), (max-height: 580px) {
+  #pilot-ui {
+    --gap: 8px;
+    --ball: 88px;
+  }
+  #pilot-ui kbd,
+  #pilot-camera,
+  .pilot-route small,
+  .flight-stick small,
+  .pilot-controls-hint {
+    display: none;
+  }
+  .flight-glass {
+    border-radius: 10px;
+  }
+  .pilot-route {
+    padding: 6px 8px;
+    gap: 7px;
+    min-height: 39px;
+  }
+  .pilot-route strong {
+    font-size: 16px;
+  }
+  .pilot-route .globe,
+  .pilot-route .home-icon {
+    width: 24px;
+    height: 24px;
+  }
+  #pilot-distance {
+    font-size: 13px;
+    padding-left: 7px;
+  }
+  .pilot-director {
+    max-width: 44%;
+    padding: 6px 9px;
+    min-width: 0;
+    gap: 3px;
+  }
+  #pilot-cue {
+    font-size: 16px;
+  }
+  #pilot-tip {
+    font-size: 12px;
+  }
+  .pilot-actions {
+    gap: 5px;
+  }
+  .pilot-actions button {
+    min-width: 37px;
+    height: 39px;
+    padding: 0 8px;
+    border-radius: 9px;
+  }
+  #pilot-map {
+    width: 162px;
+    top: calc(var(--gap) + 46px);
+    gap: 3px;
+    padding: 6px;
+  }
+  #pilot-map-heading {
+    font-size: 13px;
+  }
+  #pilot-map .icon {
+    display: none;
+  }
+  #pilot-map > span {
+    gap: 3px;
+  }
+  #pilot-map-scale {
+    font-size: 10px;
+  }
+  #route-trace {
+    height: 81px;
+  }
+  #pilot-map:not(.expanded) .map-legend {
+    display: none;
+  }
+  .pilot-readouts {
+    width: 129px;
+    padding: 7px 9px;
+    top: calc(var(--gap) + 46px);
+  }
+  .pilot-readouts > small {
+    letter-spacing: 1px;
+  }
+  .pilot-stat,
+  .pilot-stat strong {
+    font-size: 12px;
+  }
+  .pilot-stat {
+    padding: 2px 0;
+  }
+  .pilot-stat b {
+    font-size: 14px;
+  }
+  #pilot-altitude {
+    font-size: 23px;
+  }
+  .alt-main {
+    font-size: 16px;
+    margin-bottom: 3px;
+    padding: 1px 0 5px;
+  }
+  .pilot-orbit {
+    font-size: 11px;
+    margin-top: 4px;
+    padding-top: 4px;
+  }
+  .flight-console {
+    width: calc(var(--ball) + 215px);
+  }
+  .flight-meters {
+    padding: 6px 9px;
+    gap: calc(var(--ball) + 8px);
+    margin-bottom: 10px;
+  }
+  .flight-throttle > div,
+  .flight-fuel > div:first-child,
+  #pilot-liters,
+  #pilot-ui [data-control='cut'] {
+    font-size: 12px;
+  }
+  #pilot-thrust,
+  #pilot-fuel {
+    font-size: 15px;
+  }
+  .nav-sphere {
+    top: calc((76px - var(--ball)) / 2);
+  }
+  .flight-switches {
+    gap: 5px;
+  }
+  .flight-switches button {
+    font-size: 13px;
+    height: 32px;
+    min-width: 62px;
+  }
+  .flight-stick,
+  .flight-burn {
+    bottom: calc(var(--gap) + 3px);
+  }
+  .flight-burn {
+    width: 137px;
+  }
+  .flight-burn button {
+    height: 39px;
+  }
+  .flight-burn .primary {
+    font-size: 17px;
+    height: 48px;
+  }
+  #pilot-stick {
+    width: 99px;
+  }
+  #pilot-marker span {
+    width: 27px;
+    height: 27px;
+    font-size: 20px;
+  }
+  #pilot-mark-label {
+    font-size: 11px;
+  }
+}
+@media (max-width: 650px) and (max-aspect-ratio: 1/1) {
+  #pilot-ui {
+    --ball: 98px;
+    --gap: 10px;
+  }
+  .pilot-director {
+    top: calc(var(--gap) + 47px);
+    width: calc(100% - 2 * var(--gap));
+    max-width: none;
+    padding: 7px 6px;
+    gap: 3px;
+  }
+  #pilot-cue {
+    font-size: 17px;
+  }
+  #pilot-tip {
+    font-size: 13px;
+  }
+  #pilot-map,
+  .pilot-readouts {
+    top: calc(var(--gap) + 108px);
+  }
+  #pilot-map {
+    width: clamp(154px, 43vw, 194px);
+  }
+  #route-trace {
+    height: min(22vw, 110px);
+  }
+  #pilot-ui #pilot-map.expanded {
+    width: 94vw;
+    top: 44%;
+    padding: 11px;
+  }
+  #pilot-ui #pilot-map.expanded #route-trace {
+    height: 60vw;
+  }
+  .flight-console {
+    width: min(100% - 2 * var(--gap), 366px);
+    bottom: calc(var(--gap) + 118px);
+  }
+  .flight-meters {
+    gap: calc(var(--ball) + 17px);
+    padding: 7px 13px;
+  }
+  .flight-throttle > div,
+  .flight-fuel > div:first-child,
+  #pilot-liters,
+  #pilot-ui [data-control='cut'] {
+    font-size: 13px;
+  }
+  #pilot-thrust,
+  #pilot-fuel {
+    font-size: 16px;
+  }
+  .flight-switches button {
+    font-size: 14px;
+    height: 35px;
+    min-width: 77px;
+  }
+  .flight-stick {
+    left: calc(var(--gap) + 8px);
+  }
+  .flight-burn {
+    width: 47vw;
+  }
+  #pilot-stick {
+    width: 108px;
+  }
+  .flight-burn button {
+    height: 45px;
+    font-size: 16px;
+  }
+  .flight-burn .primary {
+    font-size: 20px;
+    height: 52px;
+  }
+}
+@media (max-width: 650px) and (max-aspect-ratio: 1/1) and (max-height: 750px) {
+  #pilot-ui {
+    --gap: 7px;
+    --ball: 81px;
+  }
+  .flight-console {
+    bottom: calc(var(--gap) + 99px);
+  }
+  .flight-burn button {
+    height: 36px;
+    font-size: 14px;
+  }
+  .flight-burn .primary {
+    height: 43px;
+    font-size: 18px;
+  }
+  #pilot-stick {
+    width: 90px;
+  }
+  .flight-switches button {
+    height: 30px;
+    font-size: 13px;
+  }
+  .flight-meters {
+    margin-bottom: 6px;
+    gap: calc(var(--ball) + 8px);
+    padding: 5px 10px;
+  }
+  #pilot-thrust,
+  #pilot-fuel {
+    font-size: 15px;
+  }
+  .pilot-orbit {
+    display: none;
+  }
+  #pilot-tip {
+    font-size: 12px;
+  }
+  .pilot-stat {
+    padding-block: 1px;
+  }
+  .pilot-readouts {
+    padding-block: 5px;
+  }
+  #pilot-map,
+  .pilot-readouts {
+    top: calc(var(--gap) + 102px);
+  }
+}
+@media (max-width: 374px) {
+  #pilot-ui {
+    --gap: 6px;
+  }
+  #pilot-distance {
+    display: none;
+  }
+  .pilot-route {
+    max-width: 48%;
+  }
+  .pilot-route strong {
+    font-size: 14px;
+  }
+  #pilot-map {
+    width: 144px;
+  }
+  #pilot-tip {
+    font-size: 11px;
+  }
+  .pilot-director {
+    padding-inline: 2px;
+  }
+  .flight-console {
+    width: calc(100% - 2 * var(--gap));
+  }
+  .flight-throttle > div,
+  .flight-fuel > div:first-child,
+  #pilot-liters,
+  #pilot-ui [data-control='cut'] {
+    font-size: 11px;
+  }
+  .flight-meters {
+    padding-inline: 8px;
+  }
+}
+@media (max-height: 505px) and (min-aspect-ratio: 1/1) {
+  #pilot-ui {
+    --ball: 76px;
+    --gap: 7px;
+  }
+  .pilot-orbit {
+    display: none;
+  }
+  .flight-console {
+    width: calc(var(--ball) + 203px);
+  }
+  .flight-meters {
+    padding: 5px 9px;
+    margin-bottom: 6px;
+  }
+  .flight-switches button {
+    height: 29px;
+  }
+  .pilot-stat {
+    padding-block: 1px;
+  }
+  #pilot-map {
+    width: 148px;
+  }
+  #route-trace {
+    height: 72px;
+  }
+  .flight-burn {
+    width: 126px;
+  }
+  .flight-burn button {
+    height: 36px;
+  }
+  #pilot-stick {
+    width: 89px;
+  }
+}
+@media (max-width: 655px) and (min-aspect-ratio: 1/1) {
+  #pilot-distance,
+  .pilot-route .globe,
+  .pilot-route .home-icon {
+    display: none;
+  }
+  .pilot-actions button {
+    min-width: 30px;
+    height: 34px;
+    padding-inline: 5px;
+  }
+  #pilot-ui .pilot-actions button {
+    gap: 3px;
+  }
+  .pilot-director {
+    left: 50%;
+    max-width: 45%;
+  }
+  #pilot-tip {
+    font-size: 11px;
+  }
+  .flight-console {
+    width: 249px;
+    left: 46%;
+  }
+  .flight-meters {
+    gap: calc(var(--ball) + 7px);
+    padding: 4px 6px;
+  }
+  .flight-throttle > div,
+  .flight-fuel > div:first-child,
+  #pilot-liters {
+    font-size: 11px;
+  }
+  .flight-burn {
+    width: 115px;
+  }
+  .flight-burn button {
+    font-size: 13px;
+  }
+}
+@media (max-height: 370px) and (min-aspect-ratio: 1/1) {
+  #pilot-ui {
+    --ball: 65px;
+    --gap: 6px;
+  }
+  #pilot-stick {
+    width: 75px;
+  }
+  .pilot-readouts {
+    padding-block: 4px;
+    width: 114px;
+  }
+  .pilot-stat,
+  .pilot-stat strong {
+    font-size: 11px;
+  }
+  .pilot-stat b {
+    font-size: 12px;
+  }
+  .flight-meters {
+    padding-block: 4px;
+    margin-bottom: 5px;
+  }
+  #pilot-liters {
+    font-size: 11px;
+  }
+  #pilot-ui [data-control='cut'],
+  #pilot-liters {
+    line-height: 15px;
+  }
+  .nav-sphere {
+    top: 2px;
+  }
+  .flight-switches button {
+    height: 26px;
+    font-size: 12px;
+  }
+  .flight-burn .primary {
+    height: 42px;
+    min-height: 36px;
+  }
+}
+/* Course and time cues stay in the same reference frame as the steering stick. */
+#pilot-bearing {
+  position: absolute;
+  inset: -6%;
+  pointer-events: none;
+}
+#pilot-bearing:before {
+  content: '';
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 9px solid transparent;
+  border-top: 12px solid #69ffe1;
+  filter: drop-shadow(0 1px 2px #113952);
+}
+.pilot-to {
+  border-left: 1px solid var(--line);
+  padding-left: 12px;
+  text-align: right;
+}
+.pilot-route #pilot-distance {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+#pilot-time {
+  display: block;
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  color: #c1d7ed;
+  font-weight: 600;
+  margin-top: 3px;
+}
+#pilot-map-flight {
+  color: var(--ice);
+  font-size: clamp(12px, 1.4vw, 17px);
+  margin-left: auto;
+  white-space: nowrap;
+}
+#pilot-map:not(.expanded) #pilot-map-flight,
+#pilot-map:not(.expanded) #pilot-predict {
+  display: none;
+}
+@media (max-width: 365px) {
+  #pilot-map.expanded #pilot-map-scale {
+    display: none;
+  }
+}
+#pilot-map.expanded #pilot-predict {
+  justify-content: center;
+  font-size: 15px;
+  color: #a6f3ff;
+}
+#pilot-marker {
+  top: clamp(24%, var(--mark-y), calc(100% - 212px));
+}
+#pilot-ui .pilot-stat:has(#pilot-closing) b {
+  color: #85f4de;
+}
+@media (max-height: 710px), (max-width: 1070px) {
+  #pilot-marker {
+    top: clamp(24%, var(--mark-y), calc(100% - 173px));
+  }
+}
+@media (max-height: 580px), (max-width: 800px) {
+  #pilot-time {
+    display: none;
+  }
+  .pilot-to {
+    padding-left: 7px;
+  }
+  #pilot-marker {
+    top: clamp(32%, var(--mark-y), calc(100% - 156px));
+  }
+  #pilot-map.expanded #pilot-predict {
+    font-size: 13px;
+  }
+}
+@media (max-width: 650px) and (max-aspect-ratio: 1/1) {
+  #pilot-marker {
+    top: clamp(39%, var(--mark-y), calc(100% - 288px));
+  }
+}
+@media (max-height: 750px) and (max-width: 650px) and (max-aspect-ratio: 1/1) {
+  #pilot-marker {
+    top: clamp(39%, var(--mark-y), calc(100% - 246px));
+  }
+}
+@media (max-width: 374px), (max-width: 655px) and (min-aspect-ratio: 1/1) {
+  .pilot-to {
+    display: none;
+  }
+}

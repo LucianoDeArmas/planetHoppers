@@ -446,5 +446,6 @@
       },
     };
   }
+  landscape.palette = (id) => palettes[id];
   root.Landscape = landscape;
 })(window);

@@ -98,7 +98,7 @@
     if (bad) Sfx.cue('reject');
   }
   function save() {
-    if (s.world < 0 || !['surface', 'won'].includes(mode)) return;
+    if (s.world < 0 || (!['surface', 'won'].includes(mode) && !mission?.committed)) return;
     if (!write(storeKey, s) && !warned) {
       warned = true;
       toast('Browser storage unavailable. This session cannot be saved.', true);
@@ -555,6 +555,7 @@
     else field.walkTo(hit.exact);
   }
   function modalWindow(type, html, cls = '') {
+    cockpit?.stop();
     releaseLook();
     if (!modal) returnFocus = document.activeElement;
     held.clear();
@@ -584,7 +585,7 @@
     returnFocus = null;
   }
   function back() {
-    if (modal === 'won') return;
+    if (modal === 'won' || modal === 'pilot-result') return;
     if (lastModal === 'settings' && modal !== 'settings') {
       lastModal = '';
       settings();
@@ -593,6 +594,10 @@
     hideDialog();
   }
   function settings() {
+    if (mode === 'pilot') {
+      modalWindow('settings', Cockpit.pause(mission.state, mission.practice, prefs.sound), 'pilot-pause');
+      return;
+    }
     if (mode === 'ascent' || mode === 'burn') {
       modalWindow(
         'settings',
@@ -646,7 +651,7 @@
     else if (mode === 'surface' && $('tools').classList.contains('expanded')) logistics(false);
     else if (mode === 'surface' && (panel || tool)) place('');
     else if (mode === 'hangar') menu();
-    else if (['menu', 'surface', 'ascent', 'burn'].includes(mode)) settings();
+    else if (['menu', 'surface', 'ascent', 'burn', 'pilot'].includes(mode)) settings();
     else if (mode === 'drop' || mode === 'undock') skipDrop();
   }
   function orbitalBanner(heading, label, iconName = 'rocket', skip = true) {
@@ -661,6 +666,109 @@
     phase = 0;
     duration = length;
   }
+  let mission = null,
+    cockpit = null,
+    manualPod = true,
+    lesson = 0;
+  function school(id = 0) {
+    if (!['menu', 'surface'].includes(mode)) return;
+    lesson = id;
+    modalWindow('school', Cockpit.school(lesson), 'school');
+  }
+  // Keep the pre-launch expedition until the landing is committed. Every retry
+  // begins from a copy of its checkpoint, including the factory clock and stock.
+  function fly(vehicle, { practice = false, approach = false, rollback = null } = {}) {
+    const initial = H.flight.create(vehicle, { approach });
+    mission = { vehicle, practice, initial, rollback, source: mode, started: H.copy(s), checkpoint: null };
+    flight = practice ? null : vehicle;
+    payout = 0;
+    beginLeg();
+  }
+  function beginLeg(resume = false) {
+    const checkpoint = resume && mission.checkpoint;
+    if (modal) hideDialog();
+    cockpit?.dispose();
+    releaseField();
+    releaseSpace();
+    s = H.copy(checkpoint ? checkpoint.expedition : mission.started);
+    mission.state = H.copy(checkpoint ? checkpoint.state : mission.initial);
+    if (checkpoint) {
+      mission.state.status = 'ready';
+      mission.state.throttle = 0;
+      mission.state.assisting = mission.state.braking = false;
+    } else mission.checkpoint = null;
+    panel = tool = '';
+    setMode('pilot');
+    canvas.setAttribute(
+      'aria-label',
+      'Rocket flight. Hold Space for thrust, WASD to tilt, B for brakes, F for assist.'
+    );
+    space = Airspace(mission.state, mission.vehicle, mission.practice ? null : s.bases);
+    cockpit = Cockpit.mount($('travel'), mission.state, space, mission.practice);
+    accumulator = 0;
+  }
+  function endPilot() {
+    hideDialog();
+    cockpit.dispose();
+    cockpit = null;
+    releaseSpace();
+    mission = null;
+    accumulator = 0;
+  }
+  function revert() {
+    const { practice, rollback, source } = mission;
+    endPilot();
+    flight = null;
+    if (rollback) s = rollback;
+    if (practice) {
+      if (source === 'surface') enterField();
+      else menu();
+    } else if (s.world < 0) enterBay();
+    else {
+      enterField();
+      lab('blend');
+    }
+  }
+  function finishPilot() {
+    const { state, practice, checkpoint } = mission;
+    const landed = state.status === 'landed';
+    if (landed && !practice) {
+      if (flight) {
+        payout = state.contact.bonus;
+        H.finish(s, flight, payout);
+      } else H.land(s, 0);
+      mission.committed = true;
+      save();
+    }
+    modalWindow('pilot-result', Cockpit.result(state, practice, !!checkpoint, payout), 'pilot-report');
+  }
+  function resumeExpedition() {
+    if (mission.practice || mission.state.status !== 'landed') return;
+    const station = mission.state.dest.station;
+    endPilot();
+    if (station) {
+      setMode('won');
+      save();
+      Sfx.cue('accept');
+      modalWindow('won', UI.finish(s, flight));
+    } else arrived();
+  }
+  function pilotLaunch() {
+    if (panel !== 'rocket' || mode !== 'surface') return;
+    save();
+    const rollback = H.copy(s),
+      vehicle = H.launch(s);
+    if (vehicle) fly(vehicle, { rollback });
+    else toast(H.preflight(s).errors[0], true);
+  }
+  function pilotTick(dt) {
+    const result = cockpit.tick(dt, held, prefs.still);
+    if (!mission.checkpoint && result.checkpoint) {
+      mission.checkpoint = { state: result.checkpoint, expedition: H.copy(s) };
+    }
+    if (result.finished) finishPilot();
+  }
+
   function enterBay() {
     phaseStart('hangar', 0);
     bay = Hangar();
@@ -685,9 +793,9 @@
           <button data-action="cargo" data-name="alloy"><span>${UI.item('alloy')} Builder</span><small>24 alloy · 8 MW</small></button>
           <button data-action="cargo" data-name="cell"><span>${UI.item('power')} Power</span><small>20 alloy · 12 MW</small></button>
         </div>
-        <button class="primary" data-action="depart">${I('rocket')} Launch pod</button>
+        <div class="pod-choice"><button class="primary" data-action="pilot-pod">${I('rocket')} Pilot pod</button><button class="secondary" data-action="depart">Guided</button></div>
       </div>
-      <span class="walk-tip">WASD to walk · Space to launch</span>
+      <span class="walk-tip">WASD to walk · Space to pilot</span>
     </div>`;
     cargo(s.cargo || 'alloy');
   }
@@ -697,8 +805,9 @@
       .querySelectorAll('[data-action=cargo]')
       .forEach((el) => el.setAttribute('aria-pressed', String(el.dataset.name === key)));
   }
-  function board() {
+  function board(pilot = true) {
     if (boarding >= 0) return;
+    manualPod = pilot;
     boarding = 0;
     $('travel').firstElementChild.classList.add('departing');
     Sfx.cue('accept');
@@ -719,6 +828,10 @@
     Sfx.cue('launch');
   }
   function drop() {
+    if (mode === 'undock' && manualPod) {
+      fly(null);
+      return;
+    }
     releaseSpace();
     releaseField();
     if (flight) H.finish(s, flight, payout);
@@ -857,8 +970,43 @@
       case 'cargo':
         cargo(key);
         return;
-      case 'depart':
+      case 'school':
+        school(Math.max(0, s.world));
+        return;
+      case 'school-world':
+        school(val);
+        return;
+      case 'practice-landing':
+      case 'practice-flight': {
+        const approach = action === 'practice-landing';
+        const vehicle = approach
+          ? lesson === 0
+            ? null
+            : H.flight.loaner(lesson - 1)
+          : H.flight.loaner(lesson);
+        fly(vehicle, { practice: true, approach });
+        return;
+      }
+      case 'pilot-launch':
+        pilotLaunch();
+        return;
+      case 'pilot-retry':
+        beginLeg();
+        return;
+      case 'pilot-approach':
+        beginLeg(true);
+        return;
+      case 'pilot-exit':
+        revert();
+        return;
+      case 'pilot-continue':
+        resumeExpedition();
+        return;
+      case 'pilot-pod':
         board();
+        return;
+      case 'depart':
+        board(false);
         return;
       case 'skip':
         skipDrop();
@@ -1384,6 +1532,10 @@
     { passive: false }
   );
   function keyboard(e) {
+    if (mode === 'pilot' && !modal && e.key !== 'Escape') {
+      cockpit.key(e, held);
+      return;
+    }
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     const key = e.key.toLowerCase();
     if (key === 'escape') {
@@ -1440,7 +1592,8 @@
     if (e.repeat) return;
     Sfx.open();
     held.add(key);
-    if (key === 'm') runAction('sound', $('sound'));
+    if (key === 'l' && (mode === 'menu' || mode === 'surface')) school(Math.max(0, s.world));
+    else if (key === 'm') runAction('sound', $('sound'));
     else if (mode === 'menu' && (key === 'enter' || key === ' ')) {
       e.preventDefault();
       runAction('start', $('start'));
@@ -1500,7 +1653,15 @@
     held.delete(key);
     if (trigger?.id === key) cancelHold();
   });
+  function interruptPilot() {
+    held.clear();
+    if (mode === 'pilot' && !modal) {
+      cockpit.stop();
+      if (mission.state.status === 'flying') settings();
+    }
+  }
   window.addEventListener('blur', () => {
+    interruptPilot();
     releaseLook();
     boost = false;
     pointers.clear();
@@ -1509,6 +1670,7 @@
   window.addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      interruptPilot();
       releaseLook();
       save();
       Sfx.engine(0);
@@ -1538,12 +1700,16 @@
       }
       return;
     }
-    if (s.world >= 0) {
+    if (s.world >= 0 && !mission?.practice) {
       accumulator += dt * speed;
       while (accumulator >= 0.1) {
         H.tick(s, 0.1);
         accumulator -= 0.1;
       }
+    }
+    if (mode === 'pilot') {
+      pilotTick(dt);
+      return;
     }
     if (mode === 'surface') {
       saveTimer += dt;
@@ -1590,6 +1756,8 @@
     if (mode === 'menu' || mode === 'won') {
       orbital.update(t, aspect, pointer, prefs.still || mode === 'won');
       shot = orbital;
+    } else if (mode === 'pilot') {
+      shot = space;
     } else if (mode === 'hangar') {
       const keys = [
         Number(held.has('d') || held.has('arrowright')) - Number(held.has('a') || held.has('arrowleft')),

@@ -482,7 +482,8 @@
       belts: [],
       frame: null,
       age: 0,
-      pilot: { x: -1.08, z: 0.86 },
+      // Step clear of the pod's solar panel when facing the Frostglass deposit.
+      pilot: { x: i === 2 ? -0.78 : -1.08, z: 0.86 },
       nodes: spots.map(([x, z], n) => ({ kind: 'node', x, z, item: n % 2 === 0 ? 'ore' : worlds[i].ore })),
     };
   }
@@ -725,6 +726,7 @@
     return {
       from: s.world,
       target: s.target,
+      range: result.r.dv,
       bp: copy(s.blueprint),
       perf: result.perf,
       recovery: recovery(s),
@@ -893,6 +895,8 @@
   const simulation =
     typeof module !== 'undefined' && module.exports ? require('./logistics.js') : root.Logistics;
   Object.assign(api, simulation(api));
+  const flightModel = typeof module !== 'undefined' && module.exports ? require('./flight.js') : root.Flight;
+  api.flight = flightModel(api);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Hop = api;
 })(globalThis);

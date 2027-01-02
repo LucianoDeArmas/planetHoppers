@@ -8,12 +8,48 @@ Open `index.html` in a current browser with WebGL enabled to play offline. Keep 
 
 ## Your first launch
 
-1. **Choose a cargo kit.** Builder starts with 24 alloy and 8 MW. Power gives you 20 alloy and 12 MW. Launch the pod from the station.
+1. **Choose a cargo kit.** Builder starts with 24 alloy and 8 MW. Power gives you 20 alloy and 12 MW. Select **Pilot pod** at the station to steer your first descent, or **Guided** for an automatic landing.
 2. **Make alloy.** Place a drill rig on orange iron. Build a smelter and a press. Select **Belt** or press **B**, choose an output, then choose an input. Connect the drill to the smelter, the smelter to the press, and the press to the launchpad. Each connection is a separate conveyor.
 3. **Make fuel.** Belt a drill on blue ice into a fuel plant. Send the output to the launchpad, command pod or a depot. The plant starts with a blend of 6 Rime and 4 Flare per batch. You can also select one fuel in the plant.
 4. **Supply power.** Both starter lines need 12 MW together. If you brought the Builder kit, press **P** and add a solar array or a wind turbine with at least two clear sides. Power shortages slow connected equipment.
 5. **Assemble your rocket.** Open Rocket and choose tank sections and booster pairs. The first flight to Cinder works with one tank, no side boosters, 60% Rime and 40% Flare.
-6. **Test and fly.** Check range, thrust and heat. Test burns cost nothing. Launch when the checks pass. During flight, hold Boost to heat the chamber and release to cool it. Time in the green band earns bonus alloy. Navigation is automatic.
+6. **Test and fly.** Check range, thrust and heat. Test burns cost nothing. When the checks pass, choose **Fly rocket** to pilot the ship or **Guided** for an automatic route.
+
+## Pilot a flight
+
+Choose **Flight school** on the title screen or press **L** at a factory. Pick a planet and practice a landing above its pad or take a loaner on a full flight from that world. A Solara departure ends with docking at Haven. Practice leaves your expedition and its stock alone.
+
+### A first trip to Cinder
+
+1. **Climb.** In Flight school, choose **Verdant → Full flight**. Leave the camera on Chase and stabilization on Level. Hold **Space** or **Thrust** until you reach about 35 m. The camera turns to face the route.
+2. **Turn and coast.** Keep thrusting and tilt forward with **W** or the stick. Release both when **Closing** reaches about 40 m/s. The dashed line predicts the path with the engine off. Gravity keeps bending it.
+3. **Brake.** When the prompt says **Slow down**, tilt back with **S**. Give the rocket a moment to turn, then burn until closing speed is near zero and release. Holding **B** also turns against your motion and brakes to a hover. Hovering costs fuel.
+4. **Land.** The map switches to a top-down radar near the target. Aim for the teal circle. Use short upward burns to ease down, watching the **Vertical**, **Drift** and **Tilt** readouts. The starter rocket needs at most 6 m/s down, 4.5 m/s sideways and 18° of tilt. The pod tolerates 7 m/s down. Drift fuel increases the rocket’s drift and tilt limits. On a planet a gentle landing off the pad still counts. The closer you land to the centre, the more bonus alloy you earn. Use the marked deck to dock at Haven.
+
+**Closing** measures horizontal speed toward the target pad. A negative number means you are moving away. Vertical speed and drift are relative to the nearest world. The round instrument shows your orientation. A green marker shows your direction of travel. An orange crossed marker points against it. Open the map to check your predicted closest approach and remaining change in speed (Δv).
+
+### Flight controls
+
+| Action | Keyboard or pointer |
+| --- | --- |
+| Full power while held | Space or Thrust |
+| Steer relative to camera | WASD, arrows or the stick |
+| Increase / decrease sustained throttle | Shift / Ctrl or drag the throttle |
+| Set full / cut engine | Z / X |
+| Brake to a hover / follow the flight plan | Hold B / hold F, or hold Brake / Assist |
+| Cycle Level, Hold, Prograde, Retrograde | C or the mode button |
+| Toggle landing gear / separate boosters | G / J |
+| Rotate the view / zoom | Drag or Q and E / pinch, wheel or + and − |
+| Chase, Orbit or overhead landing camera | V or the camera button |
+| Expand or close the trajectory map | M or tap the map |
+| Cycle 1×, 2× and 4× flight speed | T or the speed button |
+| Pause, see controls, retry or revert | Escape or the pause button |
+
+**Level** rights the rocket when you release the stick. **Hold** preserves your chosen angle. **Prograde** points along your velocity and **Retrograde** points against it. Boosters separate and landing legs deploy automatically unless you take over. Assist uses your engines and remaining fuel. Release it to take control at any point.
+
+Flights use miniature worlds at fixed positions for each route. Both gravity wells pull on the ship. Atmospheric drag, surface shape, live mass, engine thrust and remaining propellant affect your trajectory. Distances, accelerations and fuel use are scaled for short flights. **Guided** remains available at the station and in Rocket Lab. In a guided rocket burn, hold Boost to raise chamber heat and release to cool. Time in the green earns alloy.
+
+The game keeps the pre-launch save until you land. A missed landing can be retried for free. On an incoming pass with enough fuel and height you can also retry the approach. Reverting restores the factory and assembled rocket as they were at launch. A successful landing commits the trip once.
 
 ## Building in first person
 
@@ -101,7 +137,7 @@ Bonuses scale with each fuel’s share. **Suggested design** loads a working fra
 
 The game uses fictional propellants and a simplified rocket equation. Its range readout is a velocity budget in m/s. Loaded mass, local gravity and the fuel blend affect lift. Launch requires thrust-to-weight of at least 1.10, heat at or below 100%, the route’s velocity budget and enough stored fuel.
 
-## Controls
+## Station and factory controls
 
 | Action | Input |
 | --- | --- |
@@ -130,7 +166,8 @@ The game uses fictional propellants and a simplified rocket equation. Its range 
 | Star map | G or select the world name |
 | Inventory | I or select the resource bar |
 | Cycle factory time | T or the speed button |
-| Launch pod or boost in orbit | Space or the on-screen button |
+| Pilot the pod / boost on a guided burn | Space or the on-screen button |
+| Flight school | L on the title screen or at a factory |
 | Manual / sound | H / M |
 | Cancel placement, close a panel or pause during play | Escape |
 
@@ -142,9 +179,9 @@ When converting a save from before the conveyor update, the game keeps a backup 
 
 ## Development
 
-The game uses plain browser scripts. `js/logistics.js` simulates power, production and conveyors. `js/sim.js` holds the simulation, research and flight rules. `js/engine.js` defines engine hardware and fuel routing. `js/workshop.js` draws and controls the 2D engine lab. `js/game.js` handles controls, scene transitions and persistence. `js/hud.js` and `js/research.js` build the interface. `js/factory.js` generates equipment, tracks and cargo. `js/surface.js` runs the surface cameras, movement and placement previews. `js/builder.js` renders the hologram and construction tool.
+The game uses plain browser scripts. `js/logistics.js` simulates power, production and conveyors. `js/sim.js` holds the simulation, research and route rules. `js/flight.js` integrates the flight physics. `js/airspace.js` renders the ship and worlds. `js/cockpit.js` handles guidance, instruments and pilot controls. `js/engine.js` defines engine hardware and fuel routing. `js/workshop.js` draws and controls the 2D engine lab. `js/game.js` handles controls, scene transitions and persistence. `js/hud.js` and `js/research.js` build the interface. `js/factory.js` generates equipment, tracks and cargo. `js/surface.js` runs the surface cameras, movement and placement previews. `js/builder.js` renders the hologram and construction tool.
 
-With Node.js available, run `node --test tests/simulation.cjs tests/workshop.cjs` for simulation checks. The optional `node tests/browser.cjs` campaign test, `node tests/construction.cjs` first-person test and `node tests/workshop-browser.cjs` engine and power test use Chrome and `playwright-core`. Set `PLAYWRIGHT_CORE` to the module directory if it is installed elsewhere. Set `GAME_URL` to run the same checks against a hosted build. Each browser test uses an isolated profile.
+With Node.js available, run `node --test tests/simulation.cjs tests/workshop.cjs tests/flight.cjs` for simulation checks. The optional `node tests/browser.cjs` campaign test, `node tests/construction.cjs` first-person test, `node tests/workshop-browser.cjs` engine and power test and `node tests/flight-browser.cjs` piloting test use Chrome and `playwright-core`. Set `PLAYWRIGHT_CORE` to the module directory if it is installed elsewhere. Set `GAME_URL` to run the same checks against a hosted build. Each browser test uses an isolated profile.
 
 ## Credits
 

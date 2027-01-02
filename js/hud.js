@@ -675,9 +675,10 @@
       </div>
       <footer class="lab-footer">
         <div id="flight-hint"></div>
-        <div class="row flight-buttons">
+        <div class="row flight-buttons ${built && tab === 'blend' ? 'flight-ready' : ''}">
           <button class="secondary" data-action="test" title="Simulate a burn without consuming fuel">Test burn</button>
-          <button class="primary" id="flight-go" data-action="proceed"></button>
+          <button class="${built && tab === 'blend' ? 'secondary' : 'primary'}" id="flight-go" data-action="proceed"></button>
+          ${built && tab === 'blend' ? `<button class="primary" id="pilot-launch" data-action="pilot-launch">${I('rocket')} Fly rocket</button>` : ''}
         </div>
       </footer>`;
   }
@@ -734,7 +735,8 @@
       hint = 'Frame assembled. Check the fuel blend.';
       good = true;
     } else {
-      label = I('rocket') + ' Launch';
+      label = 'Guided';
+      $('pilot-launch').disabled = !ready;
       button.disabled = !ready;
       good = ready;
       hint = ready ? 'All systems go for ' + r.dest.name + '.' : errors[0];
@@ -885,8 +887,18 @@
       ],
       [
         'rocket',
-        'Get an arrival bonus',
-        'During the orbital burn, hold Boost to raise chamber heat. Release to cool. Keep the needle in the green band to earn bonus alloy. Guidance handles the route.',
+        'Pilot your rocket',
+        'Choose Fly rocket. For a first trip to Cinder, hold Space to about 35 m. Tilt forward with W in Chase view. Release both at about 40 m/s closing speed. The dashed line shows where you will coast.',
+      ],
+      [
+        'pod',
+        'Brake and land',
+        'Tilt back with S and burn to slow down. Release steering to level out. Tap thrust to land below 6 m/s down. Aim for the teal pad for extra alloy. Hold B to brake or F for assist. Press Esc for flight controls.',
+      ],
+      [
+        'rocket',
+        'Practice or use guidance',
+        'Try Flight school at the title screen or press L at a factory. Choose Guided to fly an automatic route. During a guided rocket burn, hold Boost to heat the chamber and release to cool. Time in the green band earns bonus alloy.',
       ],
       [
         'pod',
@@ -920,7 +932,11 @@
       ['Inventory / manual', 'I / H'],
       ['Tech tree', 'K'],
       ['Factory speed', 'T'],
-      ['Boost in orbit', 'Hold Space'],
+      ['Flight school', 'L'],
+      ['Pilot thrust / steering', 'Space / WASD'],
+      ['Brake / flight assist', 'Hold B / F'],
+      ['Flight map / camera', 'M / V'],
+      ['Guided boost', 'Hold Space'],
       ['Sound / menu', 'M / Esc'],
     ];
     return `<header>${I('book')}<h2>Flight manual</h2>${close('back')}</header>
@@ -943,6 +959,7 @@
     return `<header>${I('gear')}<h2>${playing ? 'Paused' : 'Settings'}</h2>${close('back')}</header>
       ${toggle('sound', 'Sound effects')}${toggle('still', 'Reduced motion')}${toggle('quality', 'Graphics', 'High', 'Economy')}
       <button class="secondary wide" data-action="help">${I('book')} Flight manual</button>
+      ${playing ? `<button class="secondary wide" data-action="school">${I('helmet')} Flight school</button>` : ''}
       ${playing ? '<button class="secondary wide" data-action="menu">Save & return to station</button>' : ''}
       ${save ? '<button class="link danger" data-action="reset">Start a new expedition</button>' : ''}
       <button class="primary wide" data-action="back">${playing ? 'Resume' : 'Done'}</button>`;

@@ -69,7 +69,11 @@
   }
   function cue(type) {
     if (!ctx || !enabled) return;
-    if (type === 'build') {
+    if (type === 'impact') {
+      hiss(0.86, 3550, 110, 0.71);
+      tone(126, 23, 0.74, 0.68, 'triangle');
+      hiss(0.31, 1900, 65, 0.48);
+    } else if (type === 'build') {
       tone(186, 46, 0.34, 0.35, 'triangle');
       hiss(0.33, 4700, 400, 0.46);
       tone(1841, 744, 0.144, 0.085);

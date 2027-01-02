@@ -388,7 +388,11 @@
           beam.position.z = booster.position.z;
           beam.position.y = booster.position.y;
           beam.visible =
-            amount > 0 && Math.abs(booster.position.x) < 1.58 && Math.abs(booster.position.z) < 1.58;
+            booster.parent === vehicle.g &&
+            booster.visible &&
+            amount > 0 &&
+            Math.abs(booster.position.x) < 1.58 &&
+            Math.abs(booster.position.z) < 1.58;
         }
       }
     };

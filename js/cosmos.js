@@ -206,5 +206,6 @@
       },
     };
   }
+  cosmos.skyMap = skyMap;
   root.Cosmos = cosmos;
 })(window);
