@@ -65,6 +65,15 @@
   }
   function updateBar(s) {
     TechTree.updateButton(s);
+    if ($('grid-output')) {
+      const grid = H.power(s);
+      $('grid-output').textContent = grid.demand + ' / ' + grid.supply + ' MW';
+      const status = $('grid-status');
+      status.textContent = gridMessage(grid);
+      status.className = grid.ratio < 1 || grid.isolated.size ? 'warn' : 'good';
+      for (const el of document.querySelectorAll('[data-source]'))
+        el.textContent = grid.sources[el.dataset.source] + ' MW';
+    }
     const process = H.inProcess(H.current(s));
     document.querySelectorAll('[data-process]').forEach((el) => {
       el.textContent = process[el.dataset.process];
@@ -81,20 +90,46 @@
         );
     });
   }
-  function catalog(s) {
+  function gridMessage(p) {
+    if (p.isolated.size) return p.isolated.size + ' out of range. Extend power with a pole or generator.';
+    if (p.ratio < 1)
+      return p.demand - p.supply + ' MW short. Production runs at ' + Math.round(p.ratio * 100) + '% speed.';
+    return 'The grid is running at full speed.';
+  }
+  function powerSummary(s) {
+    const p = H.power(s),
+      spare = p.supply - p.demand;
+    return `<div class="power-budget">
+      <strong class="${spare >= 0 ? 'good' : 'warn'}">${I('flash')} ${Math.abs(spare)} MW ${spare >= 0 ? 'spare' : 'short'}</strong>
+      <span>Demand ${p.demand} MW · Supply ${p.supply} MW</span>
+      <div class="track"><i style="width:${100 * Math.min(1, p.demand / p.supply)}%"></i></div>
+    </div>`;
+  }
+  function catalog(s, powerOnly = false) {
     const belt = { name: 'Conveyor', key: 'B', tip: 'Route cargo from an output to an input.', cost: 0 };
-    const tiles = Object.entries({ ...H.machines, belt }).map(([k, spec]) => {
+    const options = powerOnly
+      ? [...Object.entries(H.machines).filter(([, m]) => m.power < 0), ['relay', H.machines.relay]]
+      : Object.entries({ ...H.machines, belt });
+    const tiles = options.map(([k, spec]) => {
       const disabled = s.stock.alloy < spec.cost;
+      const desc =
+        k === 'solar'
+          ? -H.machinePower(s, { kind: k, level: 1 }) + ' MW of constant power. Works anywhere.'
+          : spec.tip;
       return `<button class="blueprint" data-action="equip" data-kind="${k}" ${disabled ? 'disabled' : ''}>
         <div class="bp-art">${art(k)}<kbd>${spec.key}</kbd></div>
-        <span><strong>${spec.name}</strong><small>${spec.tip}</small></span>
+        <span><strong>${spec.name}</strong><small>${desc}</small></span>
         <span class="bp-price">${spec.cost ? spend('alloy', spec.cost) : 'Free'}</span>
       </button>`;
     });
-    return `<header>${I('fork')}<h2>Build menu</h2><span class="bp-stock">${spend('alloy', s.stock.alloy)} alloy</span>${close('back')}</header>
-        <div class="bp-grid">${tiles.join('')}</div>
-        <footer><span>Aim at the ground. Click or press E to place. Right-click to put your tool away.</span>
-        <button class="secondary" data-action="equip" data-kind="recycle">${I('recycle')} Dismantle <kbd>F</kbd></button></footer>`;
+    return `<header>${I('fork')}<h2>${powerOnly ? 'Power grid' : 'Build menu'}</h2><span class="bp-stock">${spend('alloy', s.stock.alloy)} alloy</span>${close('back')}</header>
+        <div class="bp-grid">${tiles.join('')}${powerOnly ? powerSummary(s) : ''}</div>
+        ${
+          powerOnly
+            ? '<footer>Active generators supply the grid. Machines need a power source or pole within five squares.</footer>'
+            : `<footer><span>Aim at the ground. Click or press E to place. Right-click to put your tool away.</span>
+        <button class="secondary" data-action="equip" data-kind="recycle">${I('recycle')} Dismantle <kbd>F</kbd></button></footer>`
+        }`;
   }
   function fieldControls() {
     $('field-controls').innerHTML = `
@@ -116,6 +151,9 @@
     let note = spec ? 'Aim at open ground' : belt ? 'Choose a machine output' : 'Hold to recover alloy';
     if (type === 'miner') note = 'Aim at a deposit';
     if (type === 'relay') note = 'Extend grid coverage';
+    if (type === 'geo') note = 'Aim at the highlighted outer edge';
+    if (type === 'wind') note = 'Leave space on all four sides';
+    if (type === 'burner') note = 'Feed fuel by conveyor';
     if (H.junction({ kind: type })) note = 'Aim at the ground or a belt';
     if (source) note = 'From ' + H.title(source) + ' · Choose an input';
     $('placement').innerHTML = `<div class="equipped glass">
@@ -176,6 +214,8 @@
           title = 'Place ' + H.machines[type].name;
           if (m?.kind === 'node') detail = name(m.item);
           else if (m?.kind === 'belt') detail = 'Insert into conveyor';
+          if (preview.produces) detail = '+' + preview.produces + ' MW';
+          if (type === 'burner') detail = '+20 MW with fuel';
           if (preview.warning) detail = preview.warning;
           break;
       }
@@ -208,7 +248,7 @@
       </button>`
     );
     $('tools').innerHTML = `
-      <div class="toolbelt glass extras">${machineButtons.slice(5).join('')}</div>
+      <div class="toolbelt glass extras">${machineButtons.slice(5, 9).join('')}<button class="tool more-tool power-tool" data-action="power" title="Power grid (P)"><kbd>P</kbd>${I('flash')}<b>Power</b></button></div>
       <div class="toolbelt glass primary-tools">
         <button data-action="catalog" class="tool fp-only catalog-tool" title="Build menu (Q when hands are empty)"><kbd>Q</kbd>${I('fork')}<b>Build</b></button>
         ${machineButtons.slice(0, 5).join('')}
@@ -226,7 +266,7 @@
       <div class="pair"><button data-action="zoom-in" aria-label="Zoom in">${I('plus')}</button><button data-action="zoom-out" aria-label="Zoom out">${I('minus')}</button></div>`;
   }
   function updateTools(s, kind, objective) {
-    const more = (k) => Number(H.machines[k]?.key) >= 6;
+    const more = (k) => Object.keys(H.machines).indexOf(k) >= 5;
     document.querySelectorAll('.tool').forEach((el) => {
       const k = el.dataset.kind || (el.dataset.action === 'dismantle' ? 'recycle' : el.dataset.action);
       el.classList.toggle('active', kind === k || (k === 'logistics' && more(kind)));
@@ -440,7 +480,7 @@
   }
   function upgradeButton(m) {
     if (!H.canUpgrade(m)) return m.level === 3 ? '<p class="good">Fully upgraded</p>' : '';
-    return `<button class="primary wide" data-action="upgrade">${I('upgrade')} Double ${m.kind === 'belt' ? 'belt speed' : m.kind === 'solar' ? 'power' : 'speed'} ${spend('alloy', H.upgradeCost(m))}</button>`;
+    return `<button class="primary wide" data-action="upgrade">${I('upgrade')} Double ${m.kind === 'belt' ? 'belt speed' : H.generator(m) ? 'power' : 'speed'} ${spend('alloy', H.upgradeCost(m))}</button>`;
   }
   function lanes(b, m) {
     const input = H.incoming(b, m),
@@ -498,15 +538,19 @@
     const wired = m.kind === 'depot' && (H.incoming(b, m).length || H.outgoing(b, m).length);
     const tip = {
       solar: 'Adds power and extends the grid to machines within five squares.',
-      relay: 'Extends power up to five squares from a live pole, solar array, pod or pad.',
+      wind: 'Generates 2 MW plus 1 MW per clear side. Nearby buildings and deposits block wind. Belts stay low enough to pass under the blades.',
+      geo: 'Draws steady heat from the outer edge of the grid. Provides power without consuming minerals.',
+      burner:
+        'Supply fuel by conveyor. One canister runs for 10 seconds. Use a splitter to keep fuel flowing to storage too. Pause the generator to save fuel.',
+      relay: 'Extends power up to five squares from a live pole, generator, pod or pad.',
       splitter: 'Shares items between open outputs and skips backed-up lanes.',
       merger: 'Combines up to three input belts into one. Upgrade the outgoing belt to handle more cargo.',
       depot: H.exporting(m)
         ? 'Send stored ' + name(m.recipe).toLowerCase() + ' to a processor.'
         : 'Store deliveries from up to four belts, or select a material to send out of storage.',
     }[m.kind];
-    return `<header>${art(m.kind)}<h2>${spec.name} ${watts ? `<small>Mk ${m.level}</small>` : ''}</h2>${close()}</header>
-      <div class="statusline"><i class="online"></i><b id="machine-status"></b><small>${watts ? (watts < 0 ? '+' : '−') + Math.abs(watts) + ' MW' : 'Passive'}</small></div>
+    return `<header>${art(m.kind)}<h2>${spec.name} ${spec.power ? `<small>Mk ${m.level}</small>` : ''}</h2>${close()}</header>
+      <div class="statusline"><i class="online"></i><b id="machine-status"></b><small id="machine-power">${watts ? (watts < 0 ? '+' : '−') + Math.abs(watts) + ' MW' : 'Passive'}</small></div>
       ${m.kind === 'depot' ? '<h3>Storage mode</h3>' : ''}
       ${
         recipes
@@ -524,6 +568,8 @@
       <div class="recipe">${bag(flow.input)} ${m.source ? '' : I('arrow')} ${bag(flow.output)}</div>`
           : `<p>${tip}</p>`
       }
+      ${m.kind === 'burner' ? '<div class="row details"><span>Fuel reserve</span><b id="burner-stock"></b></div><div class="track"><i id="machine-progress"></i></div>' : ''}
+      ${m.kind === 'refinery' ? `<p class="fuel-recipe">${m.recipe === 'standard' && !b.id ? 'Blend produces 6 Rime and 4 Flare per batch.' : H.items[Object.keys(flow.output)[0]].trait}</p>` : ''}
       ${H.exporting(m) ? `<div class="row details"><span>Shared stock · ${name(m.recipe)}</span><b data-stock="${m.recipe}"></b></div>` : ''}
       ${wired ? '<p>Disconnect the belts to change storage mode.</p>' : ''}
       ${
@@ -535,7 +581,7 @@
       </div>`
           : ''
       }
-      ${p.isolated.has(m) ? '<p class="warn">Extend the grid with a power pole or solar array.</p>' : p.ratio < 1 && watts > 0 ? `<p class="warn">Power limited · ${Math.round(p.ratio * 100)}% speed. Add a solar array.</p>` : ''}
+      ${p.isolated.has(m) ? '<p class="warn">Extend the grid with a power pole or generator.</p>' : p.ratio < 1 && watts > 0 ? `<p class="warn">Power limited · ${Math.round(p.ratio * 100)}% speed. Open Power to add a generator.</p>` : ''}
       ${lanes(b, m)}
       ${start ? `<button class="secondary wide connect" data-action="belt-from">${I('conveyor')} Connect output belt</button>` : ''}
       ${upgradeButton(m)}
@@ -564,6 +610,10 @@
       'needs-service',
       !['Producing', 'Generating', 'Routing', 'Connected', 'Receiving', 'Supplying'].includes(state)
     );
+    if (H.generator(m)) $('machine-power').textContent = '+' + (m.active ? -H.machinePower(s, m) : 0) + ' MW';
+    if ($('burner-stock'))
+      $('burner-stock').textContent =
+        m.output.length + ' / ' + H.maxOutput(m) + ' · ' + Math.ceil(m.progress * 10) + ' s left';
     if ($('machine-progress')) $('machine-progress').style.width = m.progress * 100 + '%';
     if ($('input-stock')) $('input-stock').textContent = m.input + ' / ' + H.maxInput(m);
     if ($('output-stock')) $('output-stock').textContent = m.output.length + ' / ' + H.maxOutput(m);
@@ -584,12 +634,12 @@
       ['Heat', perf.heat + '%', perf.heat <= 100, '≤ 100%'],
     ];
     const valves = H.fuels
-      .slice(0, s.reached + 2)
+      .filter((f) => f.world <= s.reached)
       .map(
-        (f, i) => `
+        ({ index: i, ...f }) => `
       <div class="valve" style="--fluid:${f.color}">
         <div class="row"><button class="fuel-name" data-action="fuel-info" data-value="${i}" title="${f.trait}">${item(f.id)}${f.name} ${I('info')}</button>
-        <span class="fuel-have" id="need-${i}"></span><b id="valve-${i}">${bp.mix[i]}%</b>${s.reached > 0 ? `<button class="valve-lock" data-action="lock" data-value="${i}" title="Hold ${f.name} at its current percentage" aria-label="Hold ${f.name} at its current percentage" aria-pressed="${!!locks[i]}">${I(locks[i] ? 'lock' : 'unlock')}</button>` : ''}</div>
+        <span class="fuel-have" id="need-${i}"></span><b id="valve-${i}">${bp.mix[i]}%</b>${H.availableFuels(s).length > 2 ? `<button class="valve-lock" data-action="lock" data-value="${i}" title="Hold ${f.name} at its current percentage" aria-label="Hold ${f.name} at its current percentage" aria-pressed="${!!locks[i]}">${I(locks[i] ? 'lock' : 'unlock')}</button>` : ''}</div>
         <input type="range" aria-label="${f.name} percentage" min="0" max="100" step="5" data-valve="${i}" value="${bp.mix[i]}" style="--val:${bp.mix[i]}%" ${locks[i] ? 'disabled' : ''}>
       </div>`
       )
@@ -602,6 +652,7 @@
         <button data-action="frame" class="${tab === 'frame' ? 'chosen' : ''}">1 · Frame ${built ? I('check') : ''}</button>
         <button data-action="blend" class="${tab === 'blend' ? 'chosen' : ''}">2 · Fuel mix</button>
       </div>
+      <button data-action="engine" class="engine-entry"><span>${I('gear')} 2D engine lab</span><small>${H.engine.parts.nozzle[H.engine.hardware(bp).nozzle].name} ${I('right')}</small></button>
       <div class="design-body">
         ${
           tab === 'frame'
@@ -710,27 +761,28 @@
       b = H.current(s);
     const row = (id, moving = false) =>
       `<div class="stock-line">${item(id)} ${name(id)}<strong ${moving ? 'data-process' : 'data-stock'}="${id}">${s.stock[id]}</strong></div>`;
-    const ids = [
-      'ore',
-      'ingot',
-      'alloy',
-      H.worlds[s.world].ore,
-      ...(s.world ? [H.fuels[s.world + 1].id] : ['rime', 'flare']),
-    ];
+    const ids = ['ore', 'ingot', 'alloy', H.worlds[s.world].ore, ...H.localFuels(s.world).map((f) => f.id)];
     return `<header>${I('station')}<h2>Shared inventory</h2>${close()}</header>
       <p>Belts deliver to the launchpad, command pod or a depot. Shared storage holds ${H.maxStock} of each item. Surplus is discarded.</p>
       <h3>Stored materials</h3>
       <div class="stock-grid">${row('ore')}${row('ingot')}${row('alloy')}${s.bases.map((base) => row(H.worlds[base.id].ore)).join('')}</div>
       <h3>Stored propellant · liters</h3>
       <div class="stock-grid">${H.fuels
-        .slice(0, s.reached + 2)
+        .filter((f) => f.world <= s.reached)
         .map((f) => row(f.id))
         .join('')}</div>
       <h3>In production · ${H.worlds[s.world].name}</h3>
       <div class="stock-grid">${ids.map((id) => row(id, true)).join('')}</div>
       <p>These items are still in machines or on the ${b.belts.length} local conveyors. Iron and mineral totals at the top include them.</p>
-      <div class="row details"><span>Local grid</span><b>${p.demand} / ${p.supply} MW</b></div>
-      <p class="${p.ratio < 1 || p.isolated.size ? 'warn' : 'good'}">${p.isolated.size ? p.isolated.size + ' out of range. Add a power pole.' : p.ratio < 1 ? 'Add a solar array. Output is at ' + Math.round(p.ratio * 100) + '%.' : 'The grid is running at full speed.'}</p>
+      <div class="row details"><span>Local grid</span><b id="grid-output">${p.demand} / ${p.supply} MW</b></div>
+      <div class="stock-grid">${Object.entries(p.sources)
+        .map(
+          ([k, mw]) =>
+            `<div class="stock-line"><span>${k === 'pod' ? 'Pod' : H.machines[k].name}</span><strong data-source="${k}">${mw} MW</strong></div>`
+        )
+        .join('')}</div>
+      <button class="secondary wide" data-action="power">${I('flash')} Build power sources</button>
+      <p id="grid-status" class="${p.ratio < 1 || p.isolated.size ? 'warn' : 'good'}">${gridMessage(p)}</p>
       <button class="secondary wide" data-action="atlas">${I('planet')} View outposts</button>`;
   }
   function atlas(s) {
@@ -751,14 +803,17 @@
         .join('')}</div>
       <p>${H.worlds[s.world].note}</p>`;
   }
+  function fuelStats(f) {
+    return `${n(f.speed)} m/s · ×${f.force} thrust · ${f.heat}% heat`;
+  }
   function fuelGuide(s, focus) {
     return `<header>${I('fuel')}<h2>Fuel guide</h2>${close('back')}</header>
-      <p>Counts show liters in storage / liters required. The sight glass shows the recipe inside each tank. Once you have three fuels, lock a valve to hold its percentage while you tune the others.</p>
+      <p>Pick a recipe at a fuel plant. Each entry shows exhaust speed, thrust and heat for pure fuel. Open the 2D engine lab to route any share through the cooling loop. You lose a little thrust in exchange for less heat.</p>
       <div class="fuel-list">${H.fuels
         .map(
           (f, i) => `<div class="fuel-entry ${focus === i ? 'focus' : ''}">
-        ${item(f.id)}<div><b>${f.name}</b><small>${H.worlds[Math.max(0, i - 1)].name} · Heat ${f.heat}%</small>
-        <p>${f.trait}</p></div>${i > s.reached + 1 ? I('lock') : ''}</div>`
+        ${item(f.id)}<div><b>${f.name}</b><small>${H.worlds[f.world].name} · ${fuelStats(f)}</small>
+        <p>${f.trait}</p></div>${f.world > s.reached ? I('lock') : ''}</div>`
         )
         .join('')}</div>
       <p>Pair 60% Rime with 40% Flare for 8% extra range. A 60/40 Polar and Pulse blend gains 5% range and sheds 8 points of heat.</p>
@@ -799,7 +854,12 @@
       [
         'solar',
         'Power the line',
-        'The pod and launchpad reach five squares. Power poles extend the grid. Solar arrays add supply. Low power slows all connected machines. Dismantling returns materials and cargo.',
+        'Open Power with P or through Inventory. Compare demand and supply. Use solar anywhere, wind with clear sides or geothermal on the outer edge. The pod, pad and generators reach five squares. Add poles to extend coverage.',
+      ],
+      [
+        'burner',
+        'Burn spare fuel',
+        'Belt a fuel plant to a fuel generator for 20 MW per canister for 10 seconds. Use a splitter to send some to storage for rockets. Pause the generator to conserve fuel. Inventory shows each source.',
       ],
       [
         'pod',
@@ -811,12 +871,17 @@
       [
         'rocket',
         'Design a rocket',
-        'Each tank adds mass and range. Booster pairs give more lift. A suggested design is available for each route, or you can build your own.',
+        'Each tank adds mass and range. Booster pairs give more lift. Suggested design restores a working frame, engine and blend for this route.',
+      ],
+      [
+        'rocket',
+        'Build the engine in 2D',
+        'Press X or tap 2D engine lab in Rocket Lab. Choose an injector, chamber and nozzle. Drag a tank to Main for thrust or Loop for cooling. Tap its route to switch. Apply saves your draft. Assembly uses alloy.',
       ],
       [
         'refinery',
         'Blend inside the tanks',
-        'Move the valves to set the mix. Lock a share when blending three or more fuels. Test burns are free. You need enough range, thrust / weight of at least 1.10 and heat at or below 100%.',
+        'Choose a recipe at a fuel plant. Each world has an extra fuel with a special effect. Tap a fuel name to learn about it. Set the mix with sliders and lock shares to hold them. Test burns are free. You need enough range, thrust / weight of at least 1.10 and heat at or below 100%.',
       ],
       [
         'rocket',
@@ -838,6 +903,8 @@
       ['Jump on a planet', 'Space'],
       ['Build menu', 'Q with empty hands'],
       ['Equip a blueprint', '1 – 9'],
+      ['Power grid', 'P'],
+      ['Wind / geothermal / fuel generator', '0 / J / N'],
       ['Build or inspect', 'E or click'],
       ['Aim at next mission site', 'C'],
       ['Rotate', 'Q or scroll'],
@@ -849,6 +916,7 @@
       ['Orbit / pan overhead', 'Drag / Shift-drag'],
       ['Zoom / center overhead', 'Scroll / C'],
       ['Rocket lab / map', 'R / G'],
+      ['2D engine lab', 'X'],
       ['Inventory / manual', 'I / H'],
       ['Tech tree', 'K'],
       ['Factory speed', 'T'],
@@ -907,6 +975,7 @@
     inventory,
     atlas,
     fuelGuide,
+    fuelStats,
     manual,
     settings,
     finish,

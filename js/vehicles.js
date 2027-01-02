@@ -169,8 +169,8 @@
         void main(){coord=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `
         varying vec2 coord;
-        uniform float fill[6];
-        uniform vec3 dye[6];
+        uniform float fill[${Hop.fuels.length}];
+        uniform vec3 dye[${Hop.fuels.length}];
         uniform float time;
         uniform float firing;
         void main() {
@@ -179,7 +179,7 @@
           float sampleY=clamp((y-.058)/.888+wave*(.42+firing*2.5),0.,.9999);
           vec3 liquid=vec3(0.);
           float level=0.;
-          for(int i=0;i<6;i++) {
+          for(int i=0;i<${Hop.fuels.length};i++) {
             float top=level+fill[i];
             if (sampleY>=level && sampleY<top) {
               liquid=dye[i]*(.8+.2*y);
@@ -214,10 +214,30 @@
     const boosterPods = [],
       engines = [],
       windows = [];
-    nozzle(g, 0, 0, 0, 0.559);
-    engines.push([0, 0.02, 0, 0.6]);
+    const engine = Hop.engine.hardware(bp);
+    const bell = group(g);
+    const wide = engine.nozzle === 'vacuum' ? 1.15 : engine.nozzle === 'lift' ? 0.8 : 1;
+    const tint = engine.injector === 'twin' ? 0xff872c : engine.injector === 'swirl' ? 0x3acdcf : C.ink;
+    nozzle(bell, 0, 0, 0, 0.559);
+    bell.scale.set(wide, engine.nozzle === 'lift' ? 0.78 : 1, wide);
+    if (engine.nozzle === 'lift') bell.position.y = 0.093;
+    engines.push([0, bell.position.y + 0.02, 0, 0.6 * wide]);
     cyl(g, radius * 0.923, 0.388, 0.398, C.steel, 0, 0.602, 0);
-    cyl(g, radius * 1.047, radius, 0.198, C.ink, 0, 0.826, 0);
+    if (engine.chamber !== 'single') {
+      for (let j = 0; j < 3; j++)
+        cyl(
+          g,
+          0.461 + j * 0.04,
+          0.448 + j * 0.04,
+          0.048,
+          engine.chamber === 'jacket' ? 0x4bddec : 0xc478f1,
+          0,
+          0.489 + j * 0.094,
+          0,
+          16
+        );
+    }
+    cyl(g, radius * 1.047, radius, 0.198, tint, 0, 0.826, 0);
     cyl(g, radius * 1.018, radius * 1.045, 0.108, C.gold, 0, 0.956, 0);
     for (let i = 0; i < tanks; i++) {
       const p = group(g, 0, 0.999 + i * 1.322, 0);
@@ -350,7 +370,8 @@
     c.setHSL(hsl.h, Math.max(hsl.s, 0.84), 0.466);
     return c;
   }
-  function fire(parent, vehicle, colour) {
+  function fire(parent, vehicle, colour, perf) {
+    const jet = Hop.engine.exhaust(perf);
     const list = vehicle.engines.map(([x, y, z, w, booster]) => ({
       beam: plume(parent, x, y, z, w, colour),
       booster,
@@ -359,7 +380,9 @@
       for (const [i, { beam, booster }] of list.entries()) {
         beam.visible = amount > 0;
         beam.userData.jet.value = t + i;
-        beam.scale.y = (1 + 0.094 * Math.sin(t * 49 + i) + 0.04 * Math.sin(t * 157)) * amount;
+        const ripple = jet.flicker * (0.094 * Math.sin(t * 49 + i) + 0.04 * Math.sin(t * 157));
+        const length = jet.length * (booster ? jet.boost : 1);
+        beam.scale.y = (1 + ripple + jet.pulse * Math.sin(t * 17)) * amount * length;
         if (booster) {
           beam.position.x = booster.position.x;
           beam.position.z = booster.position.z;

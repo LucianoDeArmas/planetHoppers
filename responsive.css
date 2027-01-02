@@ -75,7 +75,12 @@
 .range {
   position: relative;
   height: 10px;
-  background: linear-gradient(to right, #3479ba 45%, #60eeb3 46% 73.6%, #fa7858 74%);
+  background: linear-gradient(
+    to right,
+    #3479ba var(--band-low, 46%),
+    #60eeb3 var(--band-low, 46%) var(--band-high, 73.6%),
+    #fa7858 var(--band-high, 73.6%)
+  );
   border-radius: 14px;
   margin-top: 13px;
 }

@@ -57,7 +57,64 @@
       heat: 76,
       trait: 'A steady, powerful burn for the trip home.',
     },
+    {
+      id: 'wisp',
+      name: 'Wisp',
+      color: '#aeed65',
+      speed: 2510,
+      force: 0.99,
+      heat: 52,
+      trait: 'Light propellant. At full flow it weighs 40% less, trading range for easier liftoff.',
+    },
+    {
+      id: 'kick',
+      name: 'Kick',
+      color: '#ffbb36',
+      speed: 2910,
+      force: 1.25,
+      heat: 105,
+      trait: 'Drives the side boosters harder. At full flow each pair adds 50% more thrust.',
+    },
+    {
+      id: 'drift',
+      name: 'Drift',
+      color: '#839aff',
+      speed: 4590,
+      force: 0.94,
+      heat: 54,
+      trait: 'Steadies orbital thrust. Widens the green boost band by up to 20 percentage points.',
+    },
+    {
+      id: 'arc',
+      name: 'Arc',
+      color: '#ff7cce',
+      speed: 6430,
+      force: 1.28,
+      heat: 106,
+      trait: 'Reacts with up to four other fuels. Each partner adds 15% exhaust speed times the Arc share.',
+    },
+    {
+      id: 'helio',
+      name: 'Helio',
+      color: '#fff4b6',
+      speed: 8650,
+      force: 1.25,
+      heat: 91,
+      trait: 'Scales with the rocket. At full flow each tank after the first adds 6% exhaust speed.',
+    },
   ];
+  const engine = typeof module !== 'undefined' && module.exports ? require('./engine.js') : root.Engine;
+  // Preserve the six launch-era indices in old tanks and stock. Alternatives are appended.
+  const originalCount = 6;
+  const cooling = [34, 9, 10, 40, 7, 18, 26, 10, 29, 13, 15];
+  fuels.forEach((f, i) => {
+    f.index = i;
+    f.alt = i >= originalCount;
+    f.world = f.alt ? i - originalCount : Math.max(0, i - 1);
+    f.cooling = cooling[i];
+  });
+  const availableFuels = (s) => fuels.filter((f) => f.world <= s.reached);
+  const localFuels = (world) => fuels.filter((f) => f.world === world);
   // Distances are delta-v budgets for the next leg, including orbital insertion.
   const worlds = [
     {
@@ -220,6 +277,36 @@
       outputs: 0,
       tip: 'Extend the grid by five squares.',
     },
+    wind: {
+      name: 'Wind turbine',
+      key: '0',
+      cost: 3,
+      power: -6,
+      time: 0,
+      inputs: 0,
+      outputs: 0,
+      tip: '2 MW plus 1 MW for each open side.',
+    },
+    geo: {
+      name: 'Geothermal',
+      key: 'J',
+      cost: 6,
+      power: -13,
+      time: 0,
+      inputs: 0,
+      outputs: 0,
+      tip: '13 MW on the outer edge of the grid.',
+    },
+    burner: {
+      name: 'Fuel generator',
+      key: 'N',
+      cost: 5,
+      power: -20,
+      time: 0,
+      inputs: 1,
+      outputs: 0,
+      tip: 'Belt in any fuel. One canister gives 20 MW for 10 seconds.',
+    },
   };
   const recipes = [
     { tanks: 1, pairs: 0, mix: [60, 40, 0, 0, 0, 0] },
@@ -227,7 +314,7 @@
     { tanks: 3, pairs: 1, mix: [15, 15, 25, 45, 0, 0] },
     { tanks: 4, pairs: 2, mix: [0, 0, 0, 60, 40, 0] },
     { tanks: 5, pairs: 3, mix: [0, 0, 0, 10, 10, 80] },
-  ];
+  ].map((bp) => ({ ...bp, mix: fuels.map((f) => bp.mix[f.index] || 0) }));
   const pad = { x: 1, z: 0, kind: 'pad' },
     pod = { x: -2, z: 0, kind: 'pod' };
   const maxStock = 999;
@@ -500,10 +587,10 @@
     return copy(recipes[r && r.outbound ? s.world : 0]);
   }
   function frameCost(bp) {
-    return 10 + bp.tanks * 6 + bp.pairs * 8;
+    return 10 + bp.tanks * 6 + bp.pairs * 8 + engine.cost(bp);
   }
   function sameFrame(a, b) {
-    return !!a && a.tanks === b.tanks && a.pairs === b.pairs;
+    return !!a && a.tanks === b.tanks && a.pairs === b.pairs && engine.same(a, b);
   }
   function price(s) {
     const frame = current(s).frame;
@@ -515,6 +602,7 @@
     const { tanks, pairs } = s.blueprint;
     add(s, 'alloy', -cost);
     current(s).frame = { tanks, pairs };
+    if (engine.cost(s.blueprint)) current(s).frame.engine = engine.hardware(s.blueprint);
     return true;
   }
   function scrapFrame(s) {
@@ -525,9 +613,16 @@
   }
   // Set one valve in 5% increments. Preserve the other valves' proportions and total exactly 100%.
   function setValve(s, index, value, locks = []) {
-    if (index < 0 || index > s.reached + 1 || locks[index] || !Number.isFinite(value)) return;
+    if (
+      !Number.isInteger(index) ||
+      !fuels[index] ||
+      fuels[index].world > s.reached ||
+      locks[index] ||
+      !Number.isFinite(value)
+    )
+      return;
     const mix = s.blueprint.mix,
-      others = mix.map((v, i) => i).filter((i) => i !== index && i <= s.reached + 1 && !locks[i]);
+      others = mix.map((v, i) => i).filter((i) => i !== index && fuels[i].world <= s.reached && !locks[i]);
     if (!others.length) return;
     const sum = others.reduce((a, i) => a + mix[i], 0),
       available = sum + mix[index];
@@ -548,24 +643,56 @@
   }
   function performanceOf(s, bp = s.blueprint) {
     const { tanks, pairs, mix } = bp;
-    const dry = (4 + 1.4 * tanks + 1.4 * pairs) * (researched(s, 'hulls') ? 0.85 : 1),
-      propellant = tanks * 6 + pairs * 4,
-      wet = dry + propellant;
+    const fitted = engine.stats(bp, fuels);
+    const share = (id) => (mix[items[id].index] || 0) / 100;
+    const dry = (4 + 1.4 * tanks + 1.4 * pairs + fitted.mass) * (researched(s, 'hulls') ? 0.85 : 1);
+    const propellant = tanks * 6 + pairs * 4;
+    const kick = pairs ? 0.5 * share('kick') : 0;
+    const bonus = {
+      mass: 0.4 * share('wisp') * propellant,
+      kick,
+      boost: pairs * 17 * kick,
+      stability: 0.1 * share('drift'),
+      arc: 0.15 * share('arc') * clamp(mix.filter(Boolean).length - 1, 0, 4),
+      helio: 0.06 * share('helio') * (tanks - 1),
+    };
+    const band = [0.46 - bonus.stability, 0.736 + bonus.stability];
+    const wet = dry + propellant - bonus.mass;
     const blend = (field) => mix.reduce((sum, n, i) => sum + (n * fuels[i][field]) / 100, 0);
     const match = Math.min(mix[0] / 60, mix[1] / 40);
     const resonance = Math.min(mix[3] / 60, mix[4] / 40);
-    const speed = blend('speed') * (1 + match * 0.08 + resonance * 0.05);
+    const speed =
+      blend('speed') * (1 + match * 0.08 + resonance * 0.05 + bonus.arc + bonus.helio) * fitted.speed;
     const dv = Math.round(speed * Math.log(wet / dry) * (researched(s, 'engines') ? 1.12 : 1));
-    const thrust = blend('force') * (15 + pairs * 17) * (researched(s, 'pumps') ? 1.15 : 1);
+    const thrust =
+      blend('force') * (15 + pairs * 17 + bonus.boost) * fitted.thrust * (researched(s, 'pumps') ? 1.15 : 1);
     const twr = Math.floor((thrust / wet / worlds[s.world].gravity) * 100) / 100;
-    const heat = Math.round(blend('heat') - pairs * 2 - resonance * 8) - (researched(s, 'cooling') ? 12 : 0);
-    const volume = propellant * 5;
-    const load = {};
-    // Valve detents and tank modules give half-liter increments, exactly representable in JS.
+    const heat = Math.max(
+      0,
+      Math.round(blend('heat') + fitted.heat - pairs * 2 - resonance * 8) -
+        (researched(s, 'cooling') ? 12 : 0)
+    );
+    const volume = propellant * 5,
+      load = {};
     mix.forEach((v, i) => {
       if (v) load[fuels[i].id] = (volume * v) / 100;
     });
-    return { dry, wet, dv, twr, heat, volume, load, match, resonance };
+    return {
+      dry,
+      wet,
+      dv,
+      twr,
+      heat,
+      volume,
+      load,
+      match,
+      resonance,
+      thrust,
+      speed,
+      band,
+      bonus,
+      engine: fitted,
+    };
   }
   function preflight(s) {
     const r = route(s),
@@ -621,6 +748,29 @@
         return newGame();
       }
     }
+    if (data?.version === 2 && data.blueprint && Array.isArray(data.bases)) {
+      if (
+        Array.isArray(data.blueprint.mix) &&
+        data.blueprint.mix.length === originalCount &&
+        data.stock &&
+        typeof data.stock === 'object'
+      ) {
+        data = copy(data);
+        for (const f of fuels.slice(originalCount)) {
+          data.blueprint.mix.push(0);
+          data.stock[f.id] = 0;
+        }
+      }
+      // Missing engines use the original hardware. Bad part IDs reset only that engine.
+      if (
+        !engine.valid(data.blueprint, fuels.length) ||
+        data.bases.some((b) => !engine.valid(b?.frame, fuels.length, true))
+      ) {
+        data = copy(data);
+        if (!engine.valid(data.blueprint, fuels.length)) delete data.blueprint.engine;
+        for (const b of data.bases) if (!engine.valid(b?.frame, fuels.length, true)) delete b.frame.engine;
+      }
+    }
     if (validSave(data)) return data;
     // Earlier expeditions have no research field. A damaged research list can
     // also be reset independently, returning the points to the player.
@@ -652,6 +802,7 @@
       if (
         !Object.keys(items).every(
           (k) =>
+            Number.isFinite(s.stock[k]) &&
             Number.isInteger(s.stock[k] * (items[k].speed ? 2 : 1)) &&
             s.stock[k] >= 0 &&
             s.stock[k] <= maxStock
@@ -668,9 +819,10 @@
           f.pairs <= 3;
       if (
         !validFrame(bp) ||
+        !engine.valid(bp, fuels.length) ||
         bp.mix.length !== fuels.length ||
         !bp.mix.every(
-          (n, i) => Number.isInteger(n) && n >= 0 && n % 5 === 0 && (i <= s.reached + 1 || n === 0)
+          (n, i) => Number.isInteger(n) && n >= 0 && n % 5 === 0 && (fuels[i].world <= s.reached || n === 0)
         ) ||
         bp.mix.reduce((a, n) => a + n, 0) !== 100
       )
@@ -679,7 +831,7 @@
         (b, i) =>
           b.id === i &&
           b.nodes.length === 4 &&
-          (!b.frame || validFrame(b.frame)) &&
+          (!b.frame || (validFrame(b.frame) && engine.valid(b.frame, fuels.length, true))) &&
           Number.isFinite(b.pilot.x) &&
           Number.isFinite(b.pilot.z) &&
           api.validFactory(b)
@@ -691,6 +843,9 @@
   const api = {
     clamp,
     fuels,
+    engine,
+    availableFuels,
+    localFuels,
     worlds,
     home,
     items,

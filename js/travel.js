@@ -26,7 +26,8 @@
     const fire = Vehicles.fire(
       jets,
       isPod ? { engines: [[0, 0.01, 0, 0.54]] } : craft,
-      isPod ? 0xffaa48 : Vehicles.blendColor(flight.bp)
+      isPod ? 0xffaa48 : Vehicles.blendColor(flight.bp),
+      isPod ? null : flight.perf
     );
     const streaks = group(scene),
       rnd = random(54562);

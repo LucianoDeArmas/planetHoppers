@@ -82,6 +82,41 @@ test('aimed belt prompts match output, bend, input, layer and demolition rules',
   assert.ok(aimed(-1, 2, other).error);
   assert.equal(aimed(-1, 2, { ...other, raised: true }).action, 'bend');
 });
+test('fly every outbound leg on 60% locally refined special fuel with starter supplies', () => {
+  const s = start();
+  const stages = [
+    ['wisp', 'vacuum', 'wisp'],
+    ['kick', 'vacuum', 'rime'],
+    ['drift', 'bell', 'drift'],
+    ['arc', 'bell', 'polar'],
+    ['helio', 'bell', 'helio'],
+  ];
+  for (const [i, [fuel, nozzle, loop]] of stages.entries()) {
+    startBase(s);
+    const refinery = H.current(s).buildings.find((m) => m.kind === 'refinery');
+    H.tick(s, 55);
+    assert.ok(H.setRecipe(s, refinery, fuel));
+    const bp = (s.blueprint = H.suggested(s));
+    bp.engine = H.engine.config(bp);
+    bp.engine.nozzle = nozzle;
+    if (fuel === 'drift') bp.engine.injector = 'twin';
+    bp.engine.feeds[H.items[loop].index] = 'loop';
+    H.setValve(s, H.items[fuel].index, 60);
+    assert.ok(H.assemble(s));
+    for (let j = 0; j < 30 && !H.preflight(s).ready; j++) H.tick(s, 5);
+    const check = H.preflight(s);
+    assert.ok(check.ready, fuel + ' ' + check.errors.join(', '));
+    assert.equal(check.perf.load[fuel], check.perf.volume * 0.6);
+    assert.ok(H.setRecipe(s, refinery, 'standard'));
+    const left = s.stock[fuel] - check.perf.load[fuel];
+    const flight = H.launch(s);
+    assert.equal(flight.target, i + 1);
+    assert.equal(s.stock[fuel], left);
+    H.finish(s, flight);
+    assert.ok(H.validSave(s));
+  }
+  assert.equal(s.won, true);
+});
 test('the entire campaign works from starter supplies, including the final return', () => {
   const s = start();
   for (let i = 0; i < H.worlds.length; i++) {
@@ -464,11 +499,12 @@ test('locking a propellant preserves its share as the editable balance changes',
   s.blueprint = H.suggested(s);
   const locks = [false, false, true];
   H.setValve(s, 2, 85, locks);
-  assert.deepEqual(s.blueprint.mix, [50, 10, 40, 0, 0, 0]);
+  const inactive = Array(H.fuels.length - 3).fill(0);
+  assert.deepEqual(s.blueprint.mix, [50, 10, 40, ...inactive]);
   H.setValve(s, 0, 100, locks);
-  assert.deepEqual(s.blueprint.mix, [60, 0, 40, 0, 0, 0]);
+  assert.deepEqual(s.blueprint.mix, [60, 0, 40, ...inactive]);
   H.setValve(s, 0, 15, locks);
-  assert.deepEqual(s.blueprint.mix, [15, 45, 40, 0, 0, 0]);
+  assert.deepEqual(s.blueprint.mix, [15, 45, 40, ...inactive]);
   assert.ok(H.validSave(s));
 });
 test('the power kit makes the first production line self-sufficient', () => {

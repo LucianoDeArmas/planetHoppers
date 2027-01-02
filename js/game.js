@@ -372,15 +372,20 @@
     toast(helmet ? 'First person · Drag to look · Q to build' : 'Overhead view · Drag to orbit');
   }
   let resumeLook = false;
-  function buildMenu() {
-    if (!onFoot()) return;
+  function buildMenu(powerOnly = false) {
+    if (mode !== 'surface' || modal) return;
+    if (panel) place('');
     resumeLook = locked();
-    modalWindow('catalog', UI.catalog(s), 'catalog');
+    modalWindow(
+      'catalog',
+      UI.catalog(s, powerOnly),
+      powerOnly ? 'catalog power-catalog' : 'catalog catalog-all'
+    );
   }
   function equip(kind) {
     const resume = modal === 'catalog' && resumeLook;
     if (modal === 'catalog') hideDialog();
-    if (!onFoot()) return;
+    if (mode !== 'surface' || modal || panel || (!helmet && kind === 'recycle')) return;
     if (H.machines[kind] && s.stock.alloy < H.machines[kind].cost) return chooseTool(kind);
     place(kind);
     if (resume && !locked()) mouseLook();
@@ -564,6 +569,11 @@
     el.firstElementChild.focus({ preventScroll: true });
   }
   function hideDialog() {
+    if (workshop) {
+      workshop.dispose();
+      workshop = null;
+      Sfx.engine(0);
+    }
     modal = '';
     lastModal = '';
     $('overlay').hidden = true;
@@ -600,6 +610,21 @@
   function manual(page = 0) {
     if (modal === 'settings') lastModal = 'settings';
     modalWindow('manual', UI.manual(page), 'manual');
+  }
+  let workshop = null;
+  function openEngine() {
+    if (modal || mode !== 'surface') return;
+    testTimer = 0;
+    modalWindow('engine', '<div id="workshop"></div>', 'engine-room');
+    workshop = Workshop.mount($('workshop'), s, locks, (bp, settings) => {
+      s.blueprint = bp;
+      locks.splice(0, locks.length, ...settings);
+      hideDialog();
+      lab(H.sameFrame(H.current(s).frame, s.blueprint) ? 'blend' : 'frame');
+      save();
+      Sfx.cue('build');
+      toast('Engine design applied');
+    });
   }
   function openTree() {
     modalWindow('tree', TechTree.view(s), 'tech-dialog');
@@ -749,7 +774,7 @@
         <button class="secondary" data-action="autopilot">Skip burn ${I('fast')}</button></div>
       <div class="burn-panel glass">
         <div class="row"><b>Chamber heat</b><strong id="heat-output"></strong></div>
-        <div class="range"><i id="heat-pin"></i></div>
+        <div class="range" style="--band-low:${flight.perf.band[0] * 100}%;--band-high:${flight.perf.band[1] * 100}%"><i id="heat-pin"></i></div>
         <p>Hold to heat, release to cool. Stay in green for bonus alloy.</p>
         <div class="row"><button class="primary" data-action="boost" id="boost">${I('fast')} Boost <kbd>Space</kbd></button>
         <span id="bonus"></span></div>
@@ -794,12 +819,12 @@
       const heating = 0.18 + perf.heat * 0.0031,
         cooling = 0.306 - perf.heat * 0.0011;
       heat = H.clamp(heat + (input ? heating : -cooling) * dt, 0.04, 1);
-      const stable = heat >= 0.46 && heat <= 0.736;
+      const stable = heat >= perf.band[0] && heat <= perf.band[1];
       if (stable) holdTime += dt;
       payout = Math.min(20, Math.floor(holdTime * 2.47));
       $('heat-pin').style.left = heat * 100 + '%';
       $('heat-output').textContent = Math.round(heat * 100) + '%';
-      $('heat-output').className = stable ? 'good' : heat > 0.736 ? 'warn' : '';
+      $('heat-output').className = stable ? 'good' : heat > perf.band[1] ? 'warn' : '';
       $('boost').classList.toggle('pressing', input);
       $('bonus').innerHTML = '+' + UI.spend('alloy', payout);
       dial.textContent =
@@ -896,6 +921,12 @@
     const b = H.current(s),
       bp = s.blueprint;
     switch (action) {
+      case 'engine':
+        openEngine();
+        break;
+      case 'power':
+        buildMenu(true);
+        break;
       case 'catalog':
         buildMenu();
         break;
@@ -1061,7 +1092,7 @@
         break;
       case 'lock': {
         const locked = locks.filter(Boolean).length;
-        if (!locks[val] && locked >= s.reached) {
+        if (!locks[val] && locked >= H.availableFuels(s).length - 2) {
           toast('Leave two valves unlocked to adjust the mix.', true);
           break;
         }
@@ -1360,9 +1391,18 @@
       e.preventDefault();
       return;
     }
+    if (modal === 'engine') {
+      if (key === 'x' && !e.repeat) back();
+      if (key === ' ' && !e.target.matches('button,input') && !e.repeat) {
+        e.preventDefault();
+        $('engine-test').click();
+      }
+      return;
+    }
     if (modal === 'catalog') {
       if (!e.repeat) {
-        if (key === 'q') back();
+        if (key === 'q' || key === 'p') back();
+        else if (['0', 'j', 'n'].includes(key)) equip({ 0: 'wind', j: 'geo', n: 'burner' }[key]);
         else if (/^[1-9]$/.test(key)) equip(Object.keys(H.machines)[Number(key) - 1]);
         else if (key === 'b' || key === 'f') equip(key === 'b' ? 'belt' : 'recycle');
       }
@@ -1412,6 +1452,9 @@
     } else if ((mode === 'menu' || mode === 'hangar') && key === 'h') manual();
     else if (mode === 'surface') {
       if (/^[1-9]$/.test(key)) chooseTool(Object.keys(H.machines)[Number(key) - 1]);
+      if (key === 'p') buildMenu(true);
+      if (key === 'x') openEngine();
+      if (['0', 'j', 'n'].includes(key)) chooseTool({ 0: 'wind', j: 'geo', n: 'burner' }[key]);
       if (key === 'b') place(tool === 'belt' ? '' : 'belt');
       if (key === 'f' && onFoot()) place(tool === 'recycle' ? '' : 'recycle');
       if (key === 'q') {
@@ -1481,7 +1524,13 @@
   });
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   function tick(dt) {
-    if (mode === 'menu' || mode === 'won' || (modal && modal !== 'tree') || document.hidden) return;
+    if (
+      mode === 'menu' ||
+      mode === 'won' ||
+      (modal && modal !== 'tree' && modal !== 'engine') ||
+      document.hidden
+    )
+      return;
     if (mode === 'hangar') {
       if (boarding >= 0) {
         boarding += dt / (prefs.still ? 0.135 : 1.075);
@@ -1505,6 +1554,11 @@
         refreshUI();
       }
       if (testTimer > 0) testTimer = Math.max(0, testTimer - dt);
+      if (workshop) {
+        workshop.tick(dt);
+        Sfx.engine(workshop.firing() ? 0.52 : 0);
+        return;
+      }
       let engine = 0;
       if (!modal && testTimer > 0) engine = 0.5;
       else if (!modal && helmet && !panel) {
@@ -1525,6 +1579,10 @@
     last = now;
     if (!modal && !document.hidden) clock += dt;
     tick(dt);
+    if (workshop) {
+      requestAnimationFrame(frame);
+      return;
+    }
     const aspect = innerWidth / innerHeight,
       t = clock,
       progress = duration > 0 ? phase / duration : 0;

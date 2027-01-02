@@ -145,7 +145,15 @@
     for (const sign of [-1, 1]) Vehicles.plume(podJets, 0.621 * sign, 0.371, 0, 0.242, 0xffac46);
     function updateShip(preview, cutaway = false) {
       const bp = preview ? state.blueprint : b.frame;
-      const key = bp ? [bp.tanks, bp.pairs, cutaway, preview && bp.mix.join(',')].join('/') : 'empty';
+      const key = bp
+        ? [
+            bp.tanks,
+            bp.pairs,
+            cutaway,
+            ...Object.values(H.engine.hardware(bp)),
+            preview && bp.mix.join(','),
+          ].join('/')
+        : 'empty';
       if (key === shipKey) return;
       shipKey = key;
       for (const obj of [...shipRoot.children]) dispose(obj);
@@ -159,7 +167,7 @@
         // Keep the dry firing animation independent from the flight vehicle.
         const jets = group(shipRoot);
         const color = Vehicles.blendColor(state.blueprint);
-        fire = Vehicles.fire(jets, rocket, color);
+        fire = Vehicles.fire(jets, rocket, color, H.performanceOf(state));
         fire(0, 0);
         if (preview)
           for (const side of [-1, 1]) {
@@ -202,6 +210,16 @@
         }
       }
     }
+    let cables = null,
+      gridKey = '';
+    function updateGrid(power, force = false) {
+      const key = power.taps.map((m) => m.x + ',' + m.z).join('|');
+      if (!force && key === gridKey) return;
+      gridKey = key;
+      dispose(cables);
+      cables = Factory.cables(content, power.wires, TILE);
+      cables.userData.hideOnPad = true;
+    }
     function refresh(placed = null) {
       dispose(content);
       content = group(structures);
@@ -235,8 +253,8 @@
         instances.push({ ...conveyor, m: lane, grow: 1 });
         pickable.push({ g: conveyor.g, m: lane });
       }
-      const wires = Factory.cables(content, H.power(state, b).wires, TILE);
-      wires.userData.hideOnPad = true;
+      cables = null;
+      updateGrid(H.power(state, b), true);
       pickable.forEach(({ g, m }) => {
         g.userData.entity = m;
       });
@@ -289,7 +307,7 @@
           if (H.junction({ kind: type }) && H.beltAt(b, x, z))
             torus(footprint, 1.223, 0.05, unlit(0x81fff2), x * TILE, 0.734, z * TILE).rotation.x = -PI / 2;
           const offgrid = !lit && H.machines[type].power > 0;
-          if (type === 'miner' || (type === 'relay' && lit) || recommend || offgrid) {
+          if (type === 'miner' || type === 'geo' || (type === 'relay' && lit) || recommend || offgrid) {
             const m = plane(
               footprint,
               TILE * 0.94,
@@ -597,6 +615,7 @@
       pad.animate(t);
       pod.animate(t, drop < 0 ? 1 : smooth((drop - 0.82) / 0.18));
       const power = H.power(state, b);
+      updateGrid(power);
       for (const inst of instances) {
         const { m, g } = inst;
         if (inst.grow < 1) {
@@ -607,13 +626,12 @@
           inst.animate();
           continue;
         }
-        const on =
-          m.kind === 'solar'
-            ? m.active
-            : m.active &&
-              !power.isolated.has(m) &&
-              m.input >= H.feedCount(H.flow(state, b, m)) &&
-              m.output.length + H.outputCount(H.flow(state, b, m)) <= H.maxOutput(m);
+        const on = H.generator(m)
+          ? m.active && H.machinePower(state, m, b) < 0
+          : m.active &&
+            !power.isolated.has(m) &&
+            m.input >= H.feedCount(H.flow(state, b, m)) &&
+            m.output.length + H.outputCount(H.flow(state, b, m)) <= H.maxOutput(m);
         inst.animate(b.age * power.ratio * H.grade(m), on, m);
       }
       const labView = preview || launch >= 0;

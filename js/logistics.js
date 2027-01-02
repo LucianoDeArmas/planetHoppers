@@ -44,7 +44,7 @@
     const ports = (m) =>
       terminal(m) ? { inputs: 4, outputs: 0 } : exporting(m) ? { inputs: 0, outputs: 1 } : machines[m.kind];
     const maxInput = (m) => (junction(m) ? junctionCapacity : 12);
-    const maxOutput = (m) => (junction(m) ? junctionCapacity : buffer);
+    const maxOutput = (m) => (m.kind === 'burner' ? 4 : junction(m) ? junctionCapacity : buffer);
     const startOf = (b, l) => getAt(b, l.path[0].x, l.path[0].z);
     const endOf = (b, l) => getAt(b, l.path.at(-1).x, l.path.at(-1).z);
     const topology = new WeakMap();
@@ -78,6 +78,8 @@
     }
     function checkSite(b, kind, x, z) {
       if (!inside(x, z)) return 'Choose a square in the construction zone.';
+      if (kind === 'geo' && Math.abs(x) !== H.width && Math.abs(z) !== H.depth)
+        return 'Build geothermal on the outer edge of the grid.';
       const at = getAt(b, x, z);
       if (at && at.kind !== 'node') return 'This square is occupied.';
       if (beltAt(b, x, z, true)) return 'Choose a square without an overhead conveyor.';
@@ -142,8 +144,11 @@
       return '';
     }
     function recipeOptions(b, m) {
-      if (m.kind === 'refinery' && b.id === 0)
-        return { standard: 'Blend', rime: 'Rime only', flare: 'Flare only' };
+      if (m.kind === 'refinery') {
+        const choices = { standard: b.id ? fuels[b.id + 1].name : 'Blend' };
+        for (const f of H.localFuels(b.id)) if (!b.id || f.alt) choices[f.id] = f.name;
+        return choices;
+      }
       if (m.kind === 'press') return { standard: 'Standard', efficient: 'Precision' };
       if (m.kind === 'depot')
         return { standard: 'Store', ore: 'Iron', ingot: 'Ingots', [worlds[b.id].ore]: worlds[b.id].mineral };
@@ -170,18 +175,14 @@
             input: { ingot: 2 },
             output: { alloy: 3 + (researched(s, 'furnaces') ? 1 : 0) + (m.recipe === 'efficient' ? 1 : 0) },
           };
-        case 'refinery':
+        case 'refinery': {
+          const recipe = m.recipe === 'standard' ? (b.id ? fuels[b.id + 1].id : null) : m.recipe;
+          const amount = recipe && items[recipe].alt ? 6 : 8;
           return {
             input: { [worlds[b.id].ore]: researched(s, 'catalysts') ? 2 : 3 },
-            output:
-              b.id !== 0
-                ? { [fuels[b.id + 1].id]: 8 }
-                : m.recipe === 'rime'
-                  ? { rime: 8 }
-                  : m.recipe === 'flare'
-                    ? { flare: 8 }
-                    : { rime: 6, flare: 4 },
+            output: recipe ? { [recipe]: amount } : { rime: 6, flare: 4 },
           };
+        }
         default:
           return { input: {}, output: {} };
       }
@@ -236,6 +237,8 @@
         }
       }
       for (const dest of after) {
+        if (dest.kind === 'burner' && [...types].some((t) => t !== 'fuel'))
+          return 'Fuel generators accept fuel canisters only.';
         const needed = ingredient(b, dest);
         if (needed && [...types].some((t) => t !== needed))
           return title(dest) + ' needs ' + items[needed].name + '.';
@@ -343,12 +346,12 @@
       if (Math.abs(x - b.pilot.x) < 0.5 && Math.abs(z - b.pilot.z) < 0.5)
         return { error: 'Step back to build here.' };
       const grid = power(s, b);
-      const need = machinePower(s, { kind, level: 1 });
+      const need = machinePower(s, { kind, x, z, level: 1 });
       let warning = '';
       if ((need > 0 || kind === 'relay') && !grid.taps.some((t) => separation(t, hit) <= reach))
         warning = 'No power here · Extend the grid';
       else if (need > 0 && grid.demand + need > grid.supply) warning = 'Low power · Add a solar array';
-      return { action: 'build', error: '', warning };
+      return { action: 'build', error: '', warning, produces: Math.max(0, -need) };
     }
     function connect(s, from, to, via = [], raised = false) {
       const b = current(s);
@@ -396,8 +399,17 @@
       add(s, 'alloy', refund(m));
       return true;
     }
-    function machinePower(s, m) {
-      return (m.kind === 'solar' && researched(s, 'solar') ? -15 : machines[m.kind].power) * grade(m);
+    const generator = (m) => machines[m.kind]?.power < 0;
+    const burnerOn = (m) => m.progress > 0 || m.output?.length > 0;
+    function machinePower(s, m, b = current(s)) {
+      let mw = machines[m.kind].power;
+      if (m.kind === 'solar' && researched(s, 'solar')) mw = -15;
+      if (m.kind === 'wind') {
+        const free = nextTo(m).filter((q) => !getAt(b, q.x, q.z)).length;
+        mw = -2 - free;
+      }
+      if (m.kind === 'burner' && !burnerOn(m)) mw = 0;
+      return mw * grade(m);
     }
     const separation = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
     function power(s, b = current(s)) {
@@ -405,14 +417,18 @@
         demand = 0;
       const isolated = new Set(),
         wires = [],
-        taps = [pod, pad];
+        taps = [pod, pad],
+        sources = { pod: supply, solar: 0, wind: 0, geo: 0, burner: 0 };
       const closest = (m) => taps.reduce((a, t) => (separation(m, t) < separation(m, a) ? t : a));
-      for (const m of b.buildings)
-        if (m.kind === 'solar' && m.active) {
-          supply -= machinePower(s, m);
-          wires.push([closest(m), m]);
-          taps.push(m);
-        }
+      for (const m of b.buildings) {
+        if (!m.active || !generator(m)) continue;
+        const produced = -machinePower(s, m, b);
+        if (!produced) continue;
+        supply += produced;
+        sources[m.kind] += produced;
+        wires.push([closest(m), m]);
+        taps.push(m);
+      }
       const pending = new Set(b.buildings.filter((m) => m.kind === 'relay' && m.active));
       for (const t of taps) {
         for (const m of pending)
@@ -431,16 +447,30 @@
           continue;
         }
         wires.push([t, m]);
-        demand += machinePower(s, m);
+        demand += machinePower(s, m, b);
       }
-      return { supply, demand, ratio: demand > supply ? supply / demand : 1, isolated, wires, taps };
+      return { supply, demand, ratio: demand > supply ? supply / demand : 1, isolated, wires, taps, sources };
     }
     const rate = (m, p) => (p.isolated.has(m) ? 0 : grade(m) * p.ratio);
     const outputCount = (flow) => Object.values(flow.output).reduce((sum, n) => sum + n, 0);
     const feedCount = (flow) => Object.values(flow.input)[0] || 0;
+    function storageFull(s, b, m, f) {
+      if (m.kind !== 'press' && m.kind !== 'refinery') return false;
+      if (Object.keys(f.output).some((k) => s.stock[k] < maxStock)) return false;
+      // Generators are local consumers. They need canisters even when the shared
+      // bins are full. Follow active splitter and merger branches to the queue.
+      return (
+        m.kind !== 'refinery' ||
+        ![...relatives(b, m, true, true, true)].some(
+          (dest) => dest.kind === 'burner' && dest.active && dest.output.length < maxOutput(dest)
+        )
+      );
+    }
     function machineState(s, b, m, p = power(s, b)) {
       if (!m.active) return 'Paused';
-      if (m.kind === 'solar') return 'Generating';
+      if (m.kind === 'burner' && !burnerOn(m))
+        return incoming(b, m).length ? 'Waiting for fuel' : 'Belt in fuel';
+      if (generator(m)) return 'Generating';
       if (p.isolated.has(m)) return 'No power';
       if (m.kind === 'relay') return 'Connected';
       if (exporting(m)) {
@@ -455,11 +485,7 @@
       const f = flow(s, b, m);
       if (m.output.length + outputCount(f) > buffer) return 'Backed up';
       if (m.input < feedCount(f)) return 'Waiting for ' + items[ingredient(b, m)].name;
-      if (
-        ['press', 'refinery'].includes(m.kind) &&
-        Object.keys(f.output).every((k) => s.stock[k] >= maxStock)
-      )
-        return 'Storage full';
+      if (storageFull(s, b, m, f)) return 'Storage full';
       return 'Producing';
     }
     const capacity = (l) => 150 * grade(l); // items per minute
@@ -470,8 +496,9 @@
       if (terminal(m)) {
         // A full stock bin discards only its own surplus, so mixed canisters can still unload.
         add(s, c.item, 1);
-      } else if (junction(m)) {
-        if (m.output.length >= junctionCapacity) return false;
+      } else if (junction(m) || m.kind === 'burner') {
+        if (m.kind === 'burner' && !items[c.item]?.speed) return false;
+        if (m.output.length >= maxOutput(m)) return false;
         m.output.push(c.item);
       } else {
         if (m.input >= maxInput(m) || ingredient(b, m) !== c.item) return false;
@@ -526,13 +553,22 @@
         transport(s, b, dt);
         for (const m of b.buildings) {
           if (!m.active || p.isolated.has(m)) continue;
+          // A canister is spent when the burn starts. The queue contains only intact
+          // canisters, so pausing, saving or dismantling never duplicates a spent one.
+          if (m.kind === 'burner') {
+            if (!m.progress && m.output.length) {
+              m.output.shift();
+              m.progress = 1;
+              m.cycles++;
+            }
+            m.progress = Math.max(0, m.progress - dt / 10);
+            continue;
+          }
           if (cycleTime(m)) {
             const f = flow(s, b, m),
               cost = feedCount(f),
               count = outputCount(f);
-            const full =
-              (m.kind === 'press' || m.kind === 'refinery') &&
-              Object.keys(f.output).every((k) => s.stock[k] >= maxStock);
+            const full = storageFull(s, b, m, f);
             if (!full && m.input >= cost && m.output.length + count <= buffer) {
               m.progress += (dt * rate(m, p)) / cycleTime(m);
               if (m.progress >= 1 - 1e-9) {
@@ -589,6 +625,8 @@
           !Array.isArray(m.output) ||
           m.output.length > maxOutput(m) ||
           !m.output.every(validItem) ||
+          (m.kind === 'burner' && !m.output.every((k) => items[k].speed)) ||
+          (m.kind === 'geo' && Math.abs(m.x) !== H.width && Math.abs(m.z) !== H.depth) ||
           !integer(m.send, 3) ||
           !integer(m.receive, 3) ||
           typeof m.active !== 'boolean' ||
@@ -817,7 +855,8 @@
       }
       const fuelGoal = line(w.ore, ['refinery']);
       if (fuelGoal) return fuelGoal;
-      if (p.ratio < 1) return ['Boost your grid', 'Add a solar array to restore full speed.', 'solar'];
+      if (p.ratio < 1)
+        return ['Boost your grid', 'Build solar, wind, geothermal or a fuel generator.', 'solar'];
       if (s.won) return ['Free exploration', 'Keep building or fly to another world.', 'atlas'];
       if (s.world < s.reached)
         return [
@@ -870,6 +909,7 @@
       upgrade,
       unlink,
       recycle,
+      generator,
       machinePower,
       power,
       rate,

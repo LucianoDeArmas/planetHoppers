@@ -26,6 +26,9 @@
     press: 0xff7751,
     refinery: 0x15bfbd,
     solar: 0x579cff,
+    wind: 0x29d1a5,
+    geo: 0xe65136,
+    burner: 0xf5a627,
     splitter: 0xfab534,
     merger: 0x9d7cf8,
     depot: 0x79df96,
@@ -38,6 +41,9 @@
     press: 3.2,
     refinery: 3.2,
     solar: 2.65,
+    wind: 2.4,
+    geo: 2.8,
+    burner: 3.25,
     splitter: 1.58,
     merger: 1.58,
     depot: 2.3,
@@ -354,7 +360,102 @@
       cyl(g, 0.114, 0.114, 0.111, C.gold, s * 0.709, 3.865, 0, 8);
     }
   }
-  const models = { miner, foundry, press, refinery, solar, merger: hub, splitter: hub, depot, relay };
+  function wind(g, c) {
+    cyl(g, 0.32, 0.58, 0.73, C.steel, 0, 1.27, 0);
+    cyl(g, 0.13, 0.255, 2.32, C.white, 0, 2.64, 0);
+    cyl(g, 0.19, 0.2, 0.26, c, 0, 3.41, 0);
+    Art.round(g, 0.57, 0.49, 1.015, 0.12, C.hull, 0, 3.86, -0.055);
+    Art.round(g, 0.584, 0.49, 0.25, 0.09, c, 0, 3.85, -0.39);
+    vent(g, 0, 1.229, 0.496, 0.53, 3);
+    const fan = pivot(g, 0, 3.86, 0.538);
+    for (let i = 0; i < 3; i++) {
+      const arm = group(fan);
+      arm.rotation.z = (TAU * i) / 3 - 0.374;
+      cyl(arm, 0.072, 0.144, 1.191, C.white, 0, 0.801, 0, 6);
+      box(arm, 0.182, 0.218, 0.091, c, 0, 1.189, 0);
+      box(arm, 0.134, 0.147, 0.079, C.dark, 0, 1.369, 0);
+    }
+    ball(fan, 0.229, 0.229, 0.293, c, 0, 0, 0.025);
+    batch(fan);
+    return (t, on) => {
+      if (on) fan.rotation.z = t * 1.92;
+    };
+  }
+  function geo(g, c) {
+    for (const x of signs) {
+      cyl(g, 0.29, 0.46, 1.32, c, x * 0.685, 1.512, -0.135, 12);
+      cyl(g, 0.352, 0.31, 0.38, C.steel, x * 0.685, 2.271, -0.135, 12);
+      for (let i = 0; i < 4; i++)
+        cyl(g, 0.395, 0.395, 0.071, i === 3 ? C.gold : C.ink, x * 0.685, 1.374 + i * 0.249, -0.135, 12);
+      cyl(g, 0.363, 0.363, 0.171, C.ink, x * 0.685, 2.467, -0.135, 12);
+      cyl(g, 0.265, 0.265, 0.047, unlit(0xff8c4a), x * 0.685, 2.543, -0.135, 12);
+      tube(
+        g,
+        [
+          [x * 0.76, 1.98, 0.06],
+          [x * 0.76, 1.946, 0.63],
+          [x * 0.49, 1.326, 0.745],
+          [x * 0.45, 0.87, 0.75],
+        ],
+        0.093,
+        C.gold
+      );
+    }
+    cyl(g, 0.462, 0.462, 1.449, C.dark, 0, 1.602, 0.072, 12);
+    for (let i = 0; i < 6; i++) cyl(g, 0.488, 0.488, 0.105, c, 0, 1.13 + i * 0.195, 0.072, 12);
+    box(g, 0.97, 0.733, 0.38, C.hull, 0, 1.29, 0.731);
+    vent(g, 0, 1.308, 0.932, 0.659, 4);
+    const wheel = pivot(g, 0, 2.32, 0.072);
+    cyl(wheel, 0.382, 0.382, 0.09, C.steel, 0, 0, 0);
+    for (let i = 0; i < 5; i++) {
+      const arm = group(wheel);
+      arm.rotation.y = (i * TAU) / 5;
+      box(arm, 0.122, 0.08, 0.29, C.ink, 0, 0.051, 0.183);
+    }
+    batch(wheel);
+    return (t, on) => {
+      if (on) wheel.rotation.y = t * 2.2;
+    };
+  }
+  function burner(g, c) {
+    Art.round(g, 1.66, 1.54, 1.382, 0.119, c, 0, 1.631, 0.031);
+    for (const side of signs) {
+      cyl(g, 0.22, 0.226, 1.94, C.steel, side * 0.564, 1.908, -0.462, 10);
+      cyl(g, 0.248, 0.248, 0.261, C.dark, side * 0.564, 2.89, -0.462, 10);
+      cyl(g, 0.189, 0.189, 0.102, C.black, side * 0.564, 2.999, -0.462, 10);
+      for (let i = 0; i < 3; i++) box(g, 0.171, 0.12, 0.937, C.ink, side * 0.83, 1.419 + i * 0.256, 0.045);
+    }
+    stripes(g, 1.28, 0, 1.073, 0.74);
+    const axle = pivot(g, 0, 1.774, 0.864);
+    cyl(g, 0.601, 0.612, 0.28, C.dark, 0, 1.774, 0.748).rotation.x = PI / 2;
+    cyl(g, 0.479, 0.479, 0.041, C.black, 0, 1.774, 0.893).rotation.x = PI / 2;
+    for (let i = 0; i < 8; i++) {
+      const blade = group(axle);
+      blade.rotation.z = (TAU * i) / 8;
+      box(blade, 0.124, 0.331, 0.078, C.hull, 0, 0.267, 0.08).rotation.y = 0.57;
+    }
+    ball(axle, 0.151, 0.151, 0.097, c, 0, 0, 0.105);
+    batch(axle);
+    const lamp = glow(g, 0xffb14c, 1.125, 0, 1.77, 1.025, 0.68);
+    return (t, on) => {
+      if (on) axle.rotation.z = -5 * t;
+      lamp.visible = on;
+    };
+  }
+  const models = {
+    wind,
+    geo,
+    burner,
+    miner,
+    foundry,
+    press,
+    refinery,
+    solar,
+    merger: hub,
+    splitter: hub,
+    depot,
+    relay,
+  };
   function machine(parent, m, id = 0) {
     const g = group(parent),
       k = m.kind,
