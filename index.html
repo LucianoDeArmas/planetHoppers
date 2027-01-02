@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="responsive.css" />
     <link rel="stylesheet" href="research.css" />
     <link rel="stylesheet" href="factory.css" />
+    <link rel="stylesheet" href="builder.css" />
   </head>
   <body>
     <canvas id="view" aria-label="3D view of Haven Station and Verdant"></canvas>
@@ -56,8 +57,9 @@
       </section>
       <section id="surface" hidden aria-label="Factory">
         <div id="labels"></div>
-        <div id="reticle" aria-hidden="true"></div>
+        <div id="reticle" aria-hidden="true"><i></i></div>
         <button id="aim" data-action="aim" hidden></button>
+        <div id="field-controls" hidden></div>
         <div id="topbar"></div>
         <div id="objective"></div>
         <div id="tools"></div>
@@ -101,6 +103,7 @@
     <script src="js/vehicles.js"></script>
     <script src="js/factory.js"></script>
     <script src="js/landscape.js"></script>
+    <script src="js/builder.js"></script>
     <script src="js/surface.js"></script>
     <script src="js/icons.js"></script>
     <script src="js/hangar.js"></script>

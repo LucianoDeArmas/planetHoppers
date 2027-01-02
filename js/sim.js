@@ -395,7 +395,7 @@
       belts: [],
       frame: null,
       age: 0,
-      pilot: { x: -1.36, z: 1.03 },
+      pilot: { x: -1.08, z: 0.86 },
       nodes: spots.map(([x, z], n) => ({ kind: 'node', x, z, item: n % 2 === 0 ? 'ore' : worlds[i].ore })),
     };
   }

@@ -35,12 +35,6 @@
     opacity: 0.45,
     depthWrite: false,
   });
-  const ghostMat = new T.MeshBasicMaterial({
-    color: 0x8ffff2,
-    transparent: true,
-    opacity: 0.48,
-    depthWrite: false,
-  });
   function gridTexture() {
     const tex = Art.canvasMap('grid', 128, 128, (ctx, w, h) => {
       ctx.fillStyle = 'rgba(0,48,64,.14)';
@@ -105,6 +99,8 @@
     const ghostRoot = group(scene),
       footprint = group(scene),
       shipRoot = group(scene);
+    const ghostMat = Builder.hologram(),
+      focus = Builder.brackets(scene);
     shipRoot.position.set(H.pad.x * TILE, 0.498, H.pad.z * TILE);
     let content = null,
       instances = [],
@@ -218,7 +214,12 @@
         if (H.getAt(b, n.x, n.z) !== n) continue;
         const g = Factory.deposit(content, n.item, i * 2 + id + 1);
         g.position.set(n.x * TILE, 0, n.z * TILE);
-        pickable.push({ g, m: n });
+        // A deposit is one site, including the gaps between adjacent crystals.
+        const core = new T.Box3().setFromCenterAndSize(
+          new T.Vector3(n.x * TILE, 0.38, n.z * TILE),
+          new T.Vector3(1.46, 0.76, 1.46)
+        );
+        pickable.push({ g, m: n, core });
       }
       for (const m of b.buildings) {
         const a = Factory.machine(content, m, id);
@@ -257,13 +258,14 @@
       kind = type;
       turn = angle;
       route = options;
-      grid.visible = !!type;
+      grid.visible = !!type && type !== 'recycle';
+      focus.g.visible = false;
       cursor.visible = false;
       dispose(ghost);
       ghost = null;
       drawGuide(null);
       for (const child of [...footprint.children]) dispose(child);
-      if (!type) return;
+      if (!type || type === 'recycle') return;
       if (type === 'belt') {
         if (route.source) drawGuide(route.pinned);
         return;
@@ -271,6 +273,7 @@
       ghost = Factory.machine(ghostRoot, { kind: type, level: 1, active: true, turn }, id).g;
       ghost.traverse((o) => {
         if (o.isMesh) {
+          if (o.material.userData.local) o.material.dispose();
           o.material = ghostMat;
           o.castShadow = false;
         }
@@ -311,12 +314,20 @@
       pick.setFromCamera(v, camera);
       if (objects) {
         const hits = pick.intersectObjects([...pickable.map((a) => a.g), shipRoot], true);
+        if (savedView) {
+          for (const { g, core } of pickable) {
+            if (!core || !pick.ray.intersectBox(core, p)) continue;
+            hits.push({ object: g, distance: pick.ray.origin.distanceTo(p) });
+          }
+          hits.sort((a, b) => a.distance - b.distance);
+        }
         for (const hit of hits) {
-          if (hit.object.isSprite || !hit.object.visible || hit.object.material.transparent) continue;
+          if (hit.object.isSprite || !hit.object.visible || hit.object.material?.transparent) continue;
           let g = hit.object;
-          while (g && !g.userData.entity && g !== shipRoot) g = g.parent;
+          while (g && !g.userData.entity && g !== shipRoot && g.visible) g = g.parent;
+          if (!g?.visible) continue;
           const m = g === shipRoot ? H.pad : g && g.userData.entity;
-          if (kind === 'miner' && m?.kind !== 'node') continue;
+          if (!savedView && kind === 'miner' && m?.kind !== 'node') continue;
           if (m?.kind === 'belt') {
             const x = hit.point.x / TILE,
               z = hit.point.z / TILE;
@@ -332,7 +343,38 @@
         ? { x, z, m: H.getAt(b, x, z) || H.beltAt(b, x, z), exact: { x: p.x / TILE, z: p.z / TILE } }
         : null;
     }
-    function showHover(hit) {
+    function showHover(hit, preview) {
+      focus.g.visible = false;
+      if (preview) {
+        const ok = !preview.error;
+        const result = !ok
+          ? 'blocked'
+          : kind === 'recycle'
+            ? 'recycle'
+            : preview.warning
+              ? 'warning'
+              : 'ready';
+        const tint = Builder.colors[result];
+        ghostMat.uniforms.tint.value.setHex(tint);
+        if (kind === 'belt') drawGuide(preview.path || (route.via.length ? route.pinned : null));
+        cursor.visible = !!hit && !preview.placed && (kind !== 'recycle' || ok);
+        if (ghost) ghost.visible = false;
+        if (!cursor.visible) return;
+        const { x, z } = hit;
+        cursor.position.set(x * TILE, 0.101, z * TILE);
+        cursor.material = ok ? faint : invalid;
+        focus.g.visible = true;
+        focus.g.position.set(x * TILE, 0.131, z * TILE);
+        focus.ink.color.setHex(tint);
+        focus.arrow.visible = !!ghost;
+        focus.g.rotation.y = (turn * PI) / 2;
+        if (ghost && (ok || (!hit.m && Math.hypot(b.pilot.x - x, b.pilot.z - z) > 0.78))) {
+          ghost.position.set(x * TILE, 0, z * TILE);
+          ghost.visible = true;
+        }
+        return;
+      }
+      ghostMat.uniforms.tint.value.setHex(Builder.colors.ready);
       cursor.visible = !!hit && !!kind;
       if (ghost) ghost.visible = false;
       if (kind === 'belt' && route.source) {
@@ -426,32 +468,59 @@
     }
     let savedView = null,
       helmetSky = 0;
+    function orientEyes(bob = 0) {
+      const px = b.pilot.x * TILE,
+        pz = b.pilot.z * TILE,
+        py = 1.62 + rise + bob;
+      camera.position.set(px, py, pz);
+      camera.lookAt(
+        px - Math.sin(view.yaw) * Math.cos(view.pitch),
+        py - Math.sin(view.pitch),
+        pz - Math.cos(view.yaw) * Math.cos(view.pitch)
+      );
+      camera.updateMatrixWorld();
+    }
+    function face(target) {
+      if (!savedView || !target) return;
+      walkTo(null);
+      const dx = b.pilot.x - target.x,
+        dz = b.pilot.z - target.z;
+      const distance = Math.hypot(dx, dz) * TILE;
+      if (distance > 0.001) view.yaw = Math.atan2(dx, dz);
+      const height = target === H.pad ? 0.34 : target.kind === 'node' ? 0.68 : target.kind ? 0.88 : 0;
+      view.pitch = clamp(Math.atan2(1.62 + rise - height, distance), -1.22, 1.49);
+      orientEyes();
+    }
     function helmet(first) {
       if (!!savedView === first) return;
       walkTo(null);
       hasCamera = false;
       if (first) {
         savedView = { ...view };
-        const target = b.buildings.find((m) => Math.hypot(b.pilot.x - m.x, b.pilot.z - m.z) > 1.5) || H.pad;
-        view.yaw = Math.atan2(b.pilot.x - target.x, b.pilot.z - target.z);
+        const task = H.objective(state);
+        const target = task[2] === 'miner' ? H.suggestSite(state, task) : null;
+        face(target || b.buildings.find((m) => Math.hypot(b.pilot.x - m.x, b.pilot.z - m.z) > 1.5) || H.pad);
         helmetSky = view.yaw;
-        view.pitch = 0.103;
       } else {
         Object.assign(view, savedView);
         savedView = null;
       }
     }
     function center() {
-      if (savedView) {
-        view.yaw = Math.atan2(b.pilot.x - H.pad.x, b.pilot.z - H.pad.z);
-        view.pitch = 0.103;
-      } else Object.assign(view, { yaw: 0.216, pitch: 0.611, zoom: 1, x: 0, z: 0 });
+      if (savedView) face(H.pad);
+      else Object.assign(view, { yaw: 0.216, pitch: 0.611, zoom: 1, x: 0, z: 0 });
       walkTo(null);
     }
-    function rotate(dx, dy) {
+    function rotate(dx, dy, locked = false) {
       if (savedView) {
-        view.yaw += dx * 0.006;
-        view.pitch = clamp(view.pitch - dy * 0.005, -1.22, 1.462);
+        if (locked) {
+          view.yaw -= dx * 0.0026;
+          view.pitch = clamp(view.pitch + dy * 0.0026, -1.22, 1.49);
+        } else {
+          view.yaw -= dx * 0.006;
+          view.pitch = clamp(view.pitch + dy * 0.005, -1.22, 1.49);
+        }
+        orientEyes();
         return;
       }
       view.yaw -= dx * 0.0063;
@@ -502,6 +571,7 @@
       } = mode;
       const aspect = innerWidth / innerHeight,
         mobile = innerWidth < 750 || aspect < 0.94;
+      ghostMat.uniforms.clock.value = mode.still ? 0 : t;
       const approach = mode.still ? 1 : 1 - Math.exp(-dt * 6.886);
       const k = hasCamera ? approach : 1;
       hasCamera = true;
@@ -631,22 +701,14 @@
       target.yaw = cam.yaw + Math.atan2(Math.sin(target.yaw - cam.yaw), Math.cos(target.yaw - cam.yaw));
       for (const key in cam) cam[key] = lerp(cam[key], target[key], chase ? 1 : k);
       const { yaw, pitch, dist, x, y, z, offsetX, offsetY } = cam;
-      const first = savedView && !labView && drop < 0;
+      const first = savedView && !labView && drop < 0 && launch < 0;
       camera.aspect = aspect;
       if (first) {
         pilot.g.visible = pilotShadow.visible = false;
         camera.clearViewOffset();
         camera.fov = innerWidth < 590 ? 84 : 75;
         camera.updateProjectionMatrix();
-        const px = b.pilot.x * TILE,
-          pz = b.pilot.z * TILE,
-          py = 1.62 + rise + (walking && grounded && !mode.still ? 0.049 * Math.sin(step * 10.5) : 0);
-        camera.position.set(px, py, pz);
-        camera.lookAt(
-          px - Math.sin(view.yaw) * Math.cos(view.pitch),
-          py - Math.sin(view.pitch),
-          pz - Math.cos(view.yaw) * Math.cos(view.pitch)
-        );
+        orientEyes(walking && grounded && !mode.still ? 0.049 * Math.sin(step * 10.5) : 0);
       } else {
         camera.fov = 43;
         camera.setViewOffset(innerWidth, innerHeight, offsetX, offsetY, innerWidth, innerHeight);
@@ -674,6 +736,7 @@
       center,
       rotate,
       orient,
+      face,
       helmet,
       jump,
       zoom,
@@ -684,7 +747,11 @@
       walkTo,
       refresh,
       updateShip,
-      dispose: () => dispose(scene),
+      dispose: () => {
+        ghostMat.dispose();
+        focus.ink.dispose();
+        dispose(scene);
+      },
     };
   }
   root.Surface = surface;

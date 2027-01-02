@@ -81,7 +81,126 @@
         );
     });
   }
+  function catalog(s) {
+    const belt = { name: 'Conveyor', key: 'B', tip: 'Route cargo from an output to an input.', cost: 0 };
+    const tiles = Object.entries({ ...H.machines, belt }).map(([k, spec]) => {
+      const disabled = s.stock.alloy < spec.cost;
+      return `<button class="blueprint" data-action="equip" data-kind="${k}" ${disabled ? 'disabled' : ''}>
+        <div class="bp-art">${art(k)}<kbd>${spec.key}</kbd></div>
+        <span><strong>${spec.name}</strong><small>${spec.tip}</small></span>
+        <span class="bp-price">${spec.cost ? spend('alloy', spec.cost) : 'Free'}</span>
+      </button>`;
+    });
+    return `<header>${I('fork')}<h2>Build menu</h2><span class="bp-stock">${spend('alloy', s.stock.alloy)} alloy</span>${close('back')}</header>
+        <div class="bp-grid">${tiles.join('')}</div>
+        <footer><span>Aim at the ground. Click or press E to place. Right-click to put your tool away.</span>
+        <button class="secondary" data-action="equip" data-kind="recycle">${I('recycle')} Dismantle <kbd>F</kbd></button></footer>`;
+  }
+  function fieldControls() {
+    $('field-controls').innerHTML = `
+      <div class="field-tips">
+        <span class="move-tip"><kbd>WASD</kbd> Move</span>
+        <button data-action="look" id="look"><kbd>Tab</kbd> Mouse look</button>
+        <button data-action="assist"><kbd>C</kbd> <span>Mission assist</span></button>
+        <span class="cancel-tip"><kbd>RMB</kbd> Cancel</span>
+      </div>
+      <div id="stick" aria-label="Move"><span></span></div>
+      <button id="hop" class="square" data-action="jump" aria-label="Jump">${I('upgrade')}</button>`;
+  }
+  function equipment(type, route, turn) {
+    const spec = H.machines[type],
+      belt = type === 'belt',
+      { source, raised, via } = route;
+    const title = spec ? spec.name : belt ? 'Conveyor' : 'Dismantle';
+    const glyph = spec || belt ? art(type) : I('recycle');
+    let note = spec ? 'Aim at open ground' : belt ? 'Choose a machine output' : 'Hold to recover alloy';
+    if (type === 'miner') note = 'Aim at a deposit';
+    if (type === 'relay') note = 'Extend grid coverage';
+    if (H.junction({ kind: type })) note = 'Aim at the ground or a belt';
+    if (source) note = 'From ' + H.title(source) + ' · Choose an input';
+    $('placement').innerHTML = `<div class="equipped glass">
+       <div class="equip-icon">${glyph}</div>
+       <div class="equip-title"><strong>${title} ${spec ? spend('alloy', spec.cost) : ''}</strong><small>${note}</small></div>
+       ${spec ? `<button class="adjust" data-action="rotate" title="Rotate with Q or the mouse wheel"><kbd>Q</kbd>${I('reset')} ${turn * 90}°</button>` : ''}
+       ${source ? `<button class="adjust" data-action="raise" aria-pressed="${raised}" title="Change belt height and reset bends"><kbd>Q</kbd>${I('upgrade')} ${raised ? 'Raised' : 'Ground'}</button>` : ''}
+       ${via?.length ? `<button class="adjust" data-action="undo-bend" title="Undo last bend">${I('reset')} ${via.length}</button>` : ''}
+       ${close('cancel', 'Cancel tool (Esc)')}</div>`;
+  }
+  function aim(s, type, hit, preview) {
+    const el = $('aim'),
+      b = H.current(s),
+      m = hit?.m;
+    let result = preview?.error ? 'blocked' : 'ready',
+      title = '',
+      detail = '';
+    const label = m && (m.kind === 'node' ? name(m.item) + ' deposit' : H.title(m));
+    if (!type && m) {
+      title = label;
+      detail =
+        m.kind === 'node'
+          ? 'Equip drill rig'
+          : m.kind === 'belt'
+            ? H.capacity(m) + '/min'
+            : b.buildings.includes(m)
+              ? H.machineState(s, b, m)
+              : m === H.pad
+                ? 'Open Rocket Lab'
+                : 'Inspect';
+    } else if (preview?.placed) {
+      title = label + ' built';
+      detail = type === 'miner' ? 'Aim at another deposit' : 'Aim at another site';
+    } else if (preview?.error) {
+      title = preview.error;
+      if (m && m.kind !== 'node' && type !== 'recycle') detail = label;
+    } else if (preview) {
+      switch (preview.action) {
+        case 'output':
+          title = 'Start at ' + label;
+          break;
+        case 'bend':
+          title = 'Add bend';
+          detail = 'Aim at an input to finish';
+          break;
+        case 'connect':
+          title = 'Connect to ' + label;
+          break;
+        case 'recycle':
+          title = 'Hold to dismantle ' + label;
+          detail =
+            (preview.alloy ? '+' + preview.alloy + ' alloy' : 'Recover cargo') +
+            (preview.attached
+              ? ' · Removes ' + preview.attached + ' connected belt' + (preview.attached === 1 ? '' : 's')
+              : '');
+          break;
+        case 'build':
+          title = 'Place ' + H.machines[type].name;
+          if (m?.kind === 'node') detail = name(m.item);
+          else if (m?.kind === 'belt') detail = 'Insert into conveyor';
+          if (preview.warning) detail = preview.warning;
+          break;
+      }
+    }
+    const status = preview?.placed
+      ? 'placed'
+      : type === 'recycle' && preview?.action
+        ? 'recycle'
+        : preview?.warning
+          ? 'warning'
+          : result;
+    const key = [title, detail, type, status].join('|');
+    el.hidden = !title;
+    if (el.dataset.aim !== key) {
+      el.dataset.aim = key;
+      el.dataset.result = result;
+      el.dataset.tool = type;
+      $('reticle').dataset.status = title ? status : '';
+      el.setAttribute('aria-disabled', String(result === 'blocked'));
+      el.innerHTML = `${result === 'ready' ? '<kbd>E</kbd>' : ''}<span>${title}${detail ? `<small>${detail}</small>` : ''}</span>`;
+    }
+    return status;
+  }
   function toolbar(s) {
+    fieldControls();
     const machineButtons = Object.entries(H.machines).map(
       ([kind, m]) =>
         `<button data-action="tool" data-kind="${kind}" class="tool" title="${m.tip} (${m.key})">
@@ -91,8 +210,10 @@
     $('tools').innerHTML = `
       <div class="toolbelt glass extras">${machineButtons.slice(5).join('')}</div>
       <div class="toolbelt glass primary-tools">
+        <button data-action="catalog" class="tool fp-only catalog-tool" title="Build menu (Q when hands are empty)"><kbd>Q</kbd>${I('fork')}<b>Build</b></button>
         ${machineButtons.slice(0, 5).join('')}
         <button data-action="belt" class="tool belt-tool" title="Connect two machines with a conveyor (B)"><kbd>B</kbd>${art('belt')}<b>Belt</b><span class="free-belt">Free</span></button>
+        <button data-action="dismantle" class="tool fp-only scrap-tool" title="Dismantle (F)"><kbd>F</kbd>${I('recycle')}<b>Dismantle</b></button>
         <button data-action="logistics" class="tool more-tool" aria-expanded="false" title="Splitters, mergers, depots and power poles">${I('fork')}<b>More</b></button>
         <i class="split"></i>
         <button data-action="rocket" class="tool rocket-tool" title="Open Rocket Lab (R)"><kbd>R</kbd>${art('rocket')}<b>Rocket</b></button>
@@ -107,7 +228,7 @@
   function updateTools(s, kind, objective) {
     const more = (k) => Number(H.machines[k]?.key) >= 6;
     document.querySelectorAll('.tool').forEach((el) => {
-      const k = el.dataset.kind || el.dataset.action;
+      const k = el.dataset.kind || (el.dataset.action === 'dismantle' ? 'recycle' : el.dataset.action);
       el.classList.toggle('active', kind === k || (k === 'logistics' && more(kind)));
       el.classList.toggle(
         'suggest',
@@ -131,6 +252,7 @@
       $('placement').innerHTML = '';
       return;
     }
+    if (document.body.dataset.camera === 'helmet') return equipment(type, route, turn);
     const spec = H.machines[type];
     const { source, via, target, site } = route;
     const end = close('cancel', 'Cancel placement (Esc)');
@@ -219,6 +341,7 @@
         label(m, top(m), '<i class="progress"></i>', 'activity', 'select', true);
       }
     }
+    $('labels').inert = helmet;
     $('labels').innerHTML = content.join('');
     const els = [...$('labels').children];
     for (const [j, a] of anchors.entries()) if (a.title) els[j].title = a.title;
@@ -249,6 +372,13 @@
       }
       const occupied = fixed.slice(),
         power = H.power(s, b);
+      if (helmet)
+        occupied.push({
+          left: innerWidth / 2 - 110,
+          right: innerWidth / 2 + 110,
+          top: innerHeight / 2 - 26,
+          bottom: innerHeight / 2 + 96,
+        });
       const portrait = innerWidth < 750 || innerWidth / innerHeight < 0.94,
         compact = innerHeight <= 590 && !portrait;
       for (const j of order) {
@@ -639,12 +769,17 @@
       [
         'miner',
         'Start with iron',
-        'Launch the pod from Haven. Place a drill rig on orange iron. Put a smelter and a press on open squares. The mission card suggests each next step.',
+        'Walk with WASD or the touch stick. Drag to look, or press Tab for mouse look. Aim at orange iron and press E to equip the drill. Press E again to build. Use C or Mission assist to face the next site.',
+      ],
+      [
+        'foundry',
+        'Build on foot',
+        'Open Build or press Q with empty hands. Aim at the ground and click, tap the crosshair prompt or press E. Cyan means ready. Amber warns about power. Red means blocked. Right-click or tap × to put the tool away.',
       ],
       [
         'belt',
         'Connect the line',
-        'Choose Belt or press B. Pick the output, then the input. Tap empty ground to add bends. Switch Ground to Raised to cross another belt. Connect drill → smelter → press → launchpad. The press supplies alloy for machines and rockets.',
+        'Press B. Aim and confirm the output, then the input. Confirm open ground to add bends. Switch Ground to Raised to cross another belt. Connect drill → smelter → press → launchpad. The press supplies alloy for machines and rockets.',
       ],
       [
         'refinery',
@@ -654,7 +789,7 @@
       [
         'splitter',
         'Branch and combine',
-        'Under More, a splitter shares one input between three outputs. A merger combines up to three inputs. Place either on a ground belt to split it in place. Inspect a machine to see its belts, buffers and rates. Upgrade faster lines to clear jams.',
+        'Open Build for splitters and mergers. A splitter shares one input between three outputs. A merger combines up to three inputs. Place either on a ground belt to split it in place. Inspect a machine to see its belts, buffers and rates. Upgrade faster lines to clear jams.',
       ],
       [
         'depot',
@@ -697,15 +832,22 @@
   ];
   function manual(page = 0) {
     const keys = [
-      ['Move the astronaut', 'WASD or tap ground'],
+      ['Walk / sprint', 'WASD / Shift'],
+      ['Look around', 'Drag or swipe'],
+      ['Mouse look on / off', 'Tab'],
       ['Jump on a planet', 'Space'],
-      ['Orbit camera', 'Drag'],
-      ['Pan camera', 'Shift + drag or two fingers'],
-      ['Zoom / recenter', 'Scroll, pinch / C'],
-      ['Build / rotate', '1 – 9 / Q'],
-      ['Belts / undo bend', 'B / Backspace'],
-      ['Helmet view / sprint', 'V / Shift'],
-      ['Use crosshair', 'E'],
+      ['Build menu', 'Q with empty hands'],
+      ['Equip a blueprint', '1 – 9'],
+      ['Build or inspect', 'E or click'],
+      ['Aim at next mission site', 'C'],
+      ['Rotate', 'Q or scroll'],
+      ['Copy equipment', 'Middle-click'],
+      ['Belt / switch height', 'B / Q'],
+      ['Undo bend / put away', 'Right-click'],
+      ['Dismantle', 'F, then hold E'],
+      ['First person / overhead', 'V'],
+      ['Orbit / pan overhead', 'Drag / Shift-drag'],
+      ['Zoom / center overhead', 'Scroll / C'],
       ['Rocket lab / map', 'R / G'],
       ['Inventory / manual', 'I / H'],
       ['Tech tree', 'K'],
@@ -752,6 +894,8 @@
     close,
     updateBar,
     toolbar,
+    catalog,
+    aim,
     updateTools,
     task,
     placement,

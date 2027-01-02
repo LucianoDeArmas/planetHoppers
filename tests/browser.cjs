@@ -107,6 +107,7 @@ async function test() {
     await click('[data-name=alloy]');
     await click('[data-action=depart]');
     await drop();
+    assert.equal(await page.getAttribute('body', 'data-camera'), 'helmet', 'Land in first person');
     assert.equal((await state()).stock.alloy, 24);
     const tech = (id) => '[data-tech="' + id + '"]';
     const purchase = '#overlay [data-action=research]';
@@ -138,7 +139,6 @@ async function test() {
       const before = await state();
       assert.equal(before.world, i);
       if (i === 0) {
-        await key('v');
         await page.waitForSelector('body[data-camera=helmet] #reticle');
         await key('Space');
         await page.keyboard.down('d');
@@ -155,6 +155,11 @@ async function test() {
         await belt(-1, 2, 0, 2);
         await belt(0, 2, 1, 0, [1, 2]);
       }
+      assert.equal(
+        await page.getAttribute('body', 'data-camera'),
+        'orbit',
+        'Remember the chosen view on landing'
+      );
       const { x, z } = before.bases[i].nodes[1];
       await build('miner', x, z);
       const processor = x - Math.sign(x);

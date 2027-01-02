@@ -38,6 +38,50 @@ function startBase(s) {
   connect(s, at(s, fx, z), H.pod);
   if (s.world === 0 && !b.cell) build(s, 'solar', -3, 0);
 }
+test('first-person previews check clearance, funds and power without spending anything', () => {
+  const s = start(),
+    b = H.current(s),
+    before = JSON.stringify(s);
+  const preview = (x, z) => H.buildPreview(s, 'foundry', { x, z });
+  assert.match(preview(-1, 1).error, /step back/i);
+  assert.match(preview(-2, 2).error, /deposit/);
+  assert.equal(preview(0, 2).error, '');
+  assert.equal(preview(0, 2).warning, '');
+  assert.equal(H.buildPreview(s, 'recycle', { x: 1, z: 0, m: H.pad }).action, undefined);
+  assert.match(H.buildPreview(s, 'foundry', null).error, /ground/i);
+  assert.equal(JSON.stringify(s), before);
+  s.stock.alloy = 0;
+  assert.match(preview(0, 2).error, /alloy/);
+  s.stock.alloy = 50;
+  const remote = preview(H.width, H.depth);
+  assert.equal(remote.error, '');
+  assert.match(remote.warning, /power/i);
+});
+test('aimed belt prompts match output, bend, input, layer and demolition rules', () => {
+  const s = start();
+  build(s, 'miner', -2, 2);
+  build(s, 'foundry', 0, 2);
+  const source = at(s, -2, 2),
+    target = at(s, 0, 2);
+  const route = { source, via: [], raised: false };
+  const aimed = (x, z, r = route) =>
+    H.buildPreview(s, 'belt', { x, z, m: at(s, x, z) || H.beltAt(H.current(s), x, z) }, r);
+  assert.equal(aimed(-2, 2, {}).action, 'output');
+  assert.equal(aimed(-1, 2).action, 'bend');
+  assert.ok(aimed(-2, 2).error);
+  assert.ok(aimed(-1, 2, { ...route, via: [{ x: -1, z: 2 }] }).error);
+  assert.equal(aimed(0, 2).action, 'connect');
+  const planned = aimed(0, 2).path;
+  assert.equal(H.current(s).belts.length, 0);
+  const lane = connect(s, source, target);
+  assert.deepEqual(planned, lane.path);
+  assert.ok(aimed(-2, 2, {}).error);
+  assert.equal(H.buildPreview(s, 'recycle', { x: -1, z: 2, m: lane }).action, 'recycle');
+  build(s, 'press', -1, 3);
+  const other = { ...route, source: at(s, -1, 3) };
+  assert.ok(aimed(-1, 2, other).error);
+  assert.equal(aimed(-1, 2, { ...other, raised: true }).action, 'bend');
+});
 test('the entire campaign works from starter supplies, including the final return', () => {
   const s = start();
   for (let i = 0; i < H.worlds.length; i++) {

@@ -1,0 +1,677 @@
+/* First-person construction */
+.fp-only,
+#stick,
+#hop {
+  display: none;
+}
+body[data-camera='helmet'] #surface {
+  --tool-h: 76px;
+  --visor: rgba(10, 30, 51, 0.91);
+}
+body[data-camera='helmet'] #tools {
+  bottom: calc(var(--gap) + 31px);
+}
+body[data-camera='helmet'] #tools .toolbelt {
+  padding: 5px;
+  gap: 4px;
+  background: var(--visor);
+  border-radius: 15px;
+}
+body[data-camera='helmet'] #tools .tool {
+  width: clamp(65px, 6vw, 92px);
+  height: var(--tool-h);
+  gap: 1px;
+  border-radius: 10px;
+}
+body[data-camera='helmet'] #tools .tool .thumb {
+  height: calc(var(--tool-h) - 25px);
+  width: 73%;
+}
+body[data-camera='helmet'] #tools .tool kbd {
+  top: 3px;
+  left: 5px;
+  font-size: 12px;
+  z-index: 1;
+  text-shadow: 0 1px 3px #07182f;
+}
+body[data-camera='helmet'] #tools .tool b {
+  font-size: 13px;
+}
+body[data-camera='helmet'] #tools .fp-only {
+  display: inline-flex;
+}
+body[data-camera='helmet'] #tools :is(.more-tool, .map-tool, .amount, .free-belt) {
+  display: none;
+}
+body[data-camera='helmet'] #tools .catalog-tool {
+  background: linear-gradient(#295c76, #174058);
+  border-color: #78c6d689;
+  color: #acf5ff;
+}
+body[data-camera='helmet'] #tools .scrap-tool {
+  color: #ffd2a9;
+}
+body[data-camera='helmet'] #tools .scrap-tool.active {
+  color: #1b2b3c;
+}
+body[data-camera='helmet'] #tools .fp-only .icon {
+  font-size: 30px;
+  margin-block: calc((var(--tool-h) - 55px) / 2);
+}
+body[data-camera='helmet'] #camera-tools {
+  bottom: var(--gap);
+  right: var(--gap);
+  display: flex;
+}
+body[data-camera='helmet'] #camera-tools .pair {
+  display: none;
+}
+body[data-camera='helmet'] #labels * {
+  pointer-events: none;
+}
+body[data-camera='helmet'] #labels .activity {
+  display: none;
+}
+body[data-camera='helmet'] #labels .map-label {
+  font-size: 13px;
+  padding: 4px 8px;
+  opacity: 0.9;
+}
+body[data-camera='helmet'] #objective {
+  max-width: min(298px, 32vw);
+}
+body[data-camera='helmet'] .mission {
+  padding: 12px 30px 13px 15px;
+  gap: 4px;
+}
+body[data-camera='helmet'] .mission strong {
+  font-size: 18px;
+}
+body[data-camera='helmet'] #placement {
+  bottom: auto;
+  left: var(--gap);
+  right: auto;
+  top: calc(var(--gap) + 70px);
+  transform: none;
+  max-width: calc(100% - 2 * var(--gap));
+  width: auto;
+}
+.equipped {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 9px 10px;
+  border-radius: 14px;
+  background: var(--visor);
+}
+.equip-icon {
+  display: grid;
+  place-items: center;
+  width: 53px;
+  height: 53px;
+  border-radius: 10px;
+  background: #658da32b;
+  color: #ffb36c;
+  font-size: 28px;
+}
+.equipped .thumb {
+  width: 52px;
+  height: 52px;
+}
+.equip-title {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.equip-title strong {
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.equip-title .amount {
+  font-size: 14px;
+  color: #cbe0f3;
+  gap: 3px;
+}
+.equip-title small {
+  color: #cbdef2;
+  font-size: 14px;
+}
+.adjust {
+  gap: 6px;
+  color: #b9f4ff;
+  background: #255171;
+  font-weight: 700;
+  border-radius: 8px;
+  padding: 8px 9px;
+  font-size: 14px;
+}
+.field-tips {
+  position: absolute;
+  bottom: calc(var(--gap) - 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  white-space: nowrap;
+  background: #0b1c31d9;
+  border-radius: 9px;
+  padding: 3px 11px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #d9eaff;
+}
+.field-tips button,
+.field-tips > span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font: inherit;
+}
+.field-tips kbd,
+.equipped kbd,
+.catalog kbd {
+  font: 700 12px Barlow;
+  border-radius: 4px;
+  padding: 2px 5px;
+  line-height: 1.1;
+  color: #cbeefe;
+  background: #679ac538;
+  border: 1px solid #aacde34f;
+}
+.field-tips button:hover {
+  color: var(--ok);
+}
+body[data-tool=''] .field-tips .cancel-tip {
+  display: none;
+}
+body.mouse-look #look {
+  color: var(--ok);
+}
+body[data-camera='helmet'] #reticle {
+  --ret-color: white;
+  width: 10px;
+  height: 10px;
+  color: var(--ret-color);
+  border-color: currentColor;
+  filter: drop-shadow(0 1px 2px #0b1b31);
+}
+#reticle[data-status='ready'] {
+  --ret-color: #87fff2 !important;
+}
+#reticle[data-status='warning'],
+#reticle[data-status='recycle'] {
+  --ret-color: #ffbd62 !important;
+}
+#reticle[data-status='blocked'] {
+  --ret-color: #ff8776 !important;
+}
+#reticle:before,
+#reticle:after {
+  content: '';
+  width: 7px;
+  height: 2px;
+  border-radius: 4px;
+  background: currentColor;
+  position: absolute;
+  top: 2px;
+  left: -13px;
+  box-shadow: 25px 0 currentColor;
+}
+#reticle:after {
+  transform: rotate(90deg);
+  transform-origin: 16px 1px;
+}
+#reticle.holding i {
+  position: absolute;
+  inset: -25px;
+  border-radius: 50%;
+  background: conic-gradient(#ffb359 var(--held, 0deg), #132737a8 0);
+  mask: radial-gradient(circle, transparent 57%, black 59%);
+}
+body[data-camera='helmet'] #aim {
+  font-weight: 700;
+  padding: 7px 11px;
+  border: 1px solid #addcd796;
+  background: var(--visor);
+  max-width: min(400px, 80vw);
+  white-space: normal;
+  z-index: 2;
+  touch-action: none;
+}
+body[data-camera='helmet'] #aim:active {
+  transform: translateX(-50%);
+}
+#aim small {
+  display: block;
+  color: #c5e3f7;
+  font-size: 12px;
+  font-weight: 600;
+}
+#aim[data-result='blocked'] {
+  color: #ffbdaa;
+  pointer-events: none;
+  border-color: #fe9c8699 !important;
+}
+#aim[data-tool='recycle'] kbd,
+#reticle[data-status='warning'] + #aim small {
+  color: #ffbc70;
+}
+#reticle[data-status='placed'] + #aim {
+  color: var(--ok);
+  border-color: #6bf0c4a1 !important;
+}
+.dialog.catalog {
+  width: min(816px, 94vw);
+  max-height: 93vh;
+}
+.catalog header h2 {
+  margin: 0;
+}
+.bp-stock {
+  color: #bfd6f0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+.bp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.blueprint {
+  display: grid;
+  grid-template-columns: 64px 1fr 44px;
+  text-align: left;
+  border: 1px solid #84c3dd46;
+  background: linear-gradient(120deg, #234562a8, #122f4c85);
+  border-radius: 12px;
+  padding: 8px;
+  gap: 12px;
+}
+.blueprint:hover:enabled {
+  border-color: #6de5ebaa;
+  background: #204461;
+}
+.bp-art {
+  position: relative;
+  background: #0c1e34ab;
+  border-radius: 9px;
+}
+.blueprint .thumb {
+  width: 61px;
+  height: 61px;
+}
+.bp-art kbd {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: #152c46;
+}
+.blueprint strong {
+  font-size: 17px;
+}
+.blueprint small {
+  display: block;
+  color: #bbd3e7;
+  font-size: 14px;
+  line-height: 1.2;
+  margin-top: 3px;
+}
+.bp-price {
+  color: var(--ok);
+  font-weight: 700;
+  font-size: 14px;
+  justify-self: center;
+}
+.catalog footer {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  color: #b4cce6;
+  font-size: 14px;
+  justify-content: space-between;
+}
+.catalog footer button {
+  white-space: nowrap;
+  color: #ffc49a;
+}
+.touching #stick {
+  display: flex;
+  position: absolute;
+  left: calc(var(--gap) + 12px);
+  bottom: calc(var(--tool-h) + 64px);
+  width: 106px;
+  aspect-ratio: 1;
+  border: 2px solid #d2ebff66;
+  border-radius: 50%;
+  background: #173a5485;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+}
+#stick span {
+  width: 43%;
+  height: 43%;
+  border-radius: 50%;
+  background: #bddff1ba;
+  box-shadow: 0 3px 7px #04183040;
+}
+.touching #hop {
+  display: flex;
+  position: absolute;
+  right: var(--gap);
+  bottom: calc(var(--gap) + 150px);
+  width: 46px;
+  height: 46px;
+}
+.touching #look,
+.touching .move-tip,
+.touching .cancel-tip {
+  display: none;
+}
+.touching .field-tips button kbd {
+  display: none;
+}
+.touching .field-tips {
+  font-size: 15px;
+  padding: 0 12px;
+}
+.touching .field-tips button {
+  min-height: 30px;
+}
+body:not([data-tool='']) #tools .catalog-tool kbd,
+.touching #aim kbd {
+  display: none;
+}
+@media (min-width: 950px) and (min-height: 620px) and (min-aspect-ratio: 1/1) {
+  body[data-camera='helmet'] #camera-tools {
+    top: calc(var(--gap) + 70px);
+    bottom: auto;
+    flex-direction: row;
+  }
+}
+body.play[data-camera='helmet'] #toast {
+  pointer-events: none;
+}
+@media (max-width: 950px), (max-height: 660px) {
+  body[data-camera='helmet'] #surface {
+    --tool-h: 65px;
+  }
+  body[data-camera='helmet'] #tools .tool b {
+    font-size: 12px;
+  }
+  body[data-camera='helmet'] #tools .tool {
+    width: clamp(56px, 7.3vw, 68px);
+  }
+  .equipped {
+    padding: 6px 7px;
+    gap: 8px;
+  }
+  .equip-icon {
+    width: 42px;
+    height: 42px;
+  }
+  .equipped .thumb {
+    width: 41px;
+    height: 41px;
+  }
+  .equip-title strong {
+    font-size: 16px;
+  }
+  .equip-title small {
+    font-size: 13px;
+  }
+}
+@media (max-width: 749px), (max-aspect-ratio: 94/100) {
+  body[data-camera='helmet'] #objective {
+    max-width: min(290px, 70vw);
+  }
+  body[data-camera='helmet'] #placement {
+    top: 114px;
+  }
+  body[data-camera='helmet'] #surface #camera-tools,
+  body[data-camera='helmet'] #surface:has(#placement:not(:empty)) #camera-tools {
+    display: flex;
+    bottom: calc(var(--tool-h) + 62px);
+    flex-direction: row;
+    right: var(--gap);
+  }
+  .touching #hop {
+    bottom: calc(var(--tool-h) + 107px);
+    height: 40px;
+    width: 40px;
+  }
+  body[data-camera='helmet'] #tools .tool {
+    justify-content: center;
+    padding: 0;
+  }
+  body[data-camera='helmet'] #tools .tool b {
+    min-height: 14px;
+    font-size: 11px;
+  }
+  body[data-camera='helmet'] #tools .tool .thumb {
+    width: 95%;
+    height: calc(var(--tool-h) - 23px);
+  }
+  body[data-camera='helmet'] #tools .toolbelt {
+    gap: 2px;
+  }
+  body.play[data-camera='helmet'] #toast {
+    top: auto;
+    bottom: 130px;
+    max-width: 58vw;
+    font-size: 13px;
+    padding: 6px 9px;
+    pointer-events: none;
+  }
+  body[data-camera='helmet'] .mission {
+    padding: 10px 22px 11px 12px;
+  }
+  body[data-camera='helmet'] .mission strong {
+    font-size: 16px;
+  }
+  .field-tips {
+    gap: 11px;
+    font-size: 12px;
+  }
+  body[data-camera='helmet'] #aim {
+    font-size: 14px;
+    padding: 8px 12px;
+  }
+}
+@media (max-width: 620px) {
+  .catalog .bp-grid {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .dialog.catalog {
+    padding: 12px;
+  }
+  .catalog footer {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .blueprint {
+    grid-template-columns: 52px 1fr 39px;
+    gap: 9px;
+    padding: 5px 7px;
+  }
+  .blueprint .thumb {
+    width: 51px;
+    height: 51px;
+  }
+  .blueprint small {
+    font-size: 13px;
+  }
+  .blueprint strong {
+    font-size: 16px;
+  }
+  .catalog header h2 {
+    font-size: 21px;
+  }
+  .catalog header > .icon {
+    display: none;
+  }
+  .field-tips .move-tip,
+  .field-tips .cancel-tip {
+    display: none;
+  }
+  .equip-icon {
+    display: none;
+  }
+  .equipped .adjust kbd {
+    display: none;
+  }
+  .equipped .adjust {
+    padding: 8px;
+    gap: 4px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .equip-title small {
+    font-size: 12px;
+  }
+  .equip-title {
+    padding-left: 4px;
+  }
+  body[data-camera='helmet'] #tools {
+    width: min(92vw, 416px);
+  }
+  body[data-camera='helmet'] #tools .tool[data-kind] {
+    display: none;
+  }
+  body[data-camera='helmet'] #tools .tool b {
+    font-size: 13px;
+  }
+  body[data-camera='helmet'] #tools .toolbelt {
+    gap: 5px;
+  }
+  .touching #stick {
+    left: 14px;
+    width: 93px;
+  }
+}
+@media (max-height: 590px) and (min-aspect-ratio: 94/100) {
+  body[data-camera='helmet'] #surface {
+    --tool-h: 54px;
+  }
+  body[data-camera='helmet'] #placement {
+    top: 54px;
+  }
+  body[data-camera='helmet'] #tools {
+    width: min(622px, 86vw);
+    bottom: 6px;
+  }
+  body[data-camera='helmet'] #tools .tool .thumb {
+    height: 33px;
+  }
+  body[data-camera='helmet'] #tools .tool b {
+    font-size: 11px;
+  }
+  body[data-camera='helmet'] #tools .fp-only .icon {
+    font-size: 23px;
+    margin-block: 5px;
+  }
+  body[data-camera='helmet'] #tools .toolbelt {
+    padding: 3px;
+    gap: 2px;
+  }
+  body[data-camera='helmet'] #surface #camera-tools,
+  body[data-camera='helmet'] #surface:has(#placement:not(:empty)) #camera-tools {
+    display: flex;
+    bottom: 74px;
+    flex-direction: column;
+    gap: 5px;
+  }
+  body[data-camera='helmet'] #camera-tools [data-action='center'] {
+    display: none;
+  }
+  body[data-camera='helmet'] .mission {
+    padding: 7px 19px 9px 10px;
+  }
+  body[data-camera='helmet'] .mission strong {
+    font-size: 15px;
+  }
+  body[data-camera='helmet'] #aim {
+    padding: 5px 9px;
+    font-size: 13px;
+    top: calc(50% + 19px);
+    max-width: 55vw;
+  }
+  .equipped {
+    gap: 6px;
+    padding: 5px 6px;
+  }
+  .equip-icon {
+    display: none;
+  }
+  .equip-title {
+    padding-left: 4px;
+  }
+  .equip-title strong {
+    font-size: 15px;
+  }
+  .equip-title small {
+    font-size: 11px;
+  }
+  .equipped .adjust {
+    padding: 7px 8px;
+  }
+  .field-tips {
+    bottom: auto;
+    top: 55px;
+    right: var(--gap);
+    left: auto;
+    transform: none;
+    gap: 8px;
+  }
+  .field-tips .move-tip,
+  .field-tips .cancel-tip {
+    display: none;
+  }
+  body.play[data-camera='helmet'] #toast {
+    top: auto;
+    bottom: 72px;
+    max-width: 55vw;
+    font-size: 12px;
+    padding: 4px 8px;
+    pointer-events: none;
+  }
+  .touching #hop {
+    bottom: 154px;
+    width: 36px;
+    height: 36px;
+  }
+  .touching #stick {
+    bottom: 74px;
+    left: 14px;
+    width: min(90px, 24vh);
+  }
+}
+@media (max-height: 590px) and (max-width: 749px) and (min-aspect-ratio: 94/100) {
+  .field-tips #look {
+    display: none;
+  }
+  .field-tips {
+    font-size: 12px;
+    padding: 1px 7px;
+  }
+  .equipped .adjust kbd {
+    display: none;
+  }
+  .equipped .adjust {
+    font-size: 12px;
+  }
+  body[data-camera='helmet'] #tools {
+    width: min(366px, 84vw);
+  }
+  body[data-camera='helmet'] #tools .tool[data-kind] {
+    display: none;
+  }
+}

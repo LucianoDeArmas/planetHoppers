@@ -39,6 +39,7 @@
   const prefs = {
     sound: true,
     quality: true,
+    firstPerson: true,
     still: matchMedia('(prefers-reduced-motion: reduce)').matches,
     ...read(prefsKey),
   };
@@ -118,6 +119,7 @@
     write(prefsKey, prefs);
   }
   function setMode(next) {
+    releaseLook();
     mode = next;
     const menu = mode === 'menu',
       play = mode === 'surface';
@@ -177,8 +179,6 @@
     releaseSpace();
     if (!field) field = Surface(s);
     setMode('surface');
-    helmet = false;
-    document.body.dataset.camera = 'orbit';
     route = {};
     turn = 0;
     logistics(false);
@@ -186,7 +186,6 @@
       toast('Factory updated · Check your new conveyor routes');
       converted = false;
     }
-    canvas.setAttribute('aria-label', H.worlds[s.world].name + ' factory. Drag to orbit. Use WASD to move.');
     panel = '';
     tool = '';
     selected = null;
@@ -195,6 +194,8 @@
     locks.length = 0;
     UI.bar(s, speed);
     UI.toolbar(s);
+    setUpStick();
+    setCamera(prefs.firstPerson);
     clearPanel();
     refreshUI(true);
     Sfx.engine(0);
@@ -211,7 +212,10 @@
       updateLabels = UI.labels(s, tool, guide, task, route, helmet);
       UI.placement(s, tool, route, turn);
     }
-    updateAim();
+    if (force) lastAim = null;
+    if (!helmet || panel) $('aim').hidden = true;
+    $('field-controls').hidden = !helmet || !!panel;
+    if (document.body.dataset.tool !== tool) document.body.dataset.tool = tool;
     UI.updateBar(s);
     if (modal === 'tree') TechTree.update(s);
     UI.updateTools(s, tool, task);
@@ -238,35 +242,148 @@
     const control = $('tools').querySelector('[data-action=logistics]');
     if (control) control.setAttribute('aria-expanded', String(show));
   }
+  const locked = () => document.pointerLockElement === canvas;
+  const onFoot = () => mode === 'surface' && helmet && !panel && !modal;
+  const stick = { id: null, x: 0, z: 0 };
+  const projector = Builder.projector();
+  let lastAim = null,
+    trigger = null,
+    screenTint = 'ready';
   const sight = () =>
-    field.point(innerWidth * 0.5, innerHeight * 0.5, !tool || tool === 'miner' || tool === 'belt');
-  function updateAim() {
-    const el = $('aim');
-    el.hidden = !helmet || !!tool || !!panel || !!modal;
-    if (el.hidden) return;
-    const m = sight()?.m;
-    if (!m) {
-      el.hidden = true;
+    field.point(innerWidth * 0.5, innerHeight * 0.5, helmet || !tool || tool === 'miner' || tool === 'belt');
+  function updateAim(force = false) {
+    if (!onFoot()) return null;
+    const now = performance.now(),
+      camera = field.camera;
+    // At rest poll moving machinery at 10 Hz. A step, mouse turn or click always
+    // uses the current camera and the same ray as the centre of the HUD.
+    if (force || !lastAim || now - lastAim.time > 100 || !lastAim.matrix.equals(camera.matrixWorld)) {
+      // The build animation grows from the floor. A second click from the same
+      // pose must never go through the unfinished model into the next square.
+      if (route.placed && !route.placed.pose.equals(camera.matrixWorld)) route.placed = null;
+      const hit = route.placed?.hit || sight();
+      const preview = tool ? H.buildPreview(s, tool, hit, route) : null;
+      if (route.placed && preview) preview.placed = true;
+      lastAim = { hit, preview, time: now, matrix: camera.matrixWorld.clone() };
+      if (tool) field.showHover(hit, preview);
+      screenTint = UI.aim(s, tool, hit, preview);
+    }
+    return lastAim;
+  }
+  function cancelHold() {
+    if (!trigger) return;
+    trigger = null;
+    $('reticle').classList.remove('holding');
+    $('reticle').style.removeProperty('--held');
+  }
+  function dismantle(m) {
+    const before = s.stock.alloy,
+      title = H.title(m);
+    if (!H.recycle(s, m)) return;
+    if (tool !== 'recycle') place('');
+    else projector.pulse();
+    rebuild();
+    const gain = s.stock.alloy - before;
+    toast(title + ' dismantled' + (gain ? ' · +' + gain + ' alloy' : ''));
+    Sfx.cue('snap');
+  }
+  function progressHold(aim, now) {
+    if (!trigger) return;
+    if (!aim || aim.hit?.m !== trigger.m || aim.preview?.action !== 'recycle') return cancelHold();
+    const fraction = H.clamp((now - trigger.start) / 620, 0, 1);
+    $('reticle').style.setProperty('--held', fraction * 360 + 'deg');
+    if (fraction >= 1) {
+      const target = trigger.m;
+      cancelHold();
+      dismantle(target);
+    }
+  }
+  function useTool(id) {
+    const aim = updateAim(true);
+    if (!aim) return;
+    const { hit, preview } = aim;
+    if (preview?.error) {
+      Sfx.cue('reject');
       return;
     }
-    const b = H.current(s);
-    const title = m.kind === 'node' ? H.items[m.item].name + ' deposit' : H.title(m);
-    const reading =
-      m.kind === 'belt' ? H.capacity(m) + '/min' : b.buildings.includes(m) ? H.machineState(s, b, m) : '';
-    const label = title + (reading ? ' · ' + reading : '');
-    if (el.dataset.aim !== label) {
-      el.dataset.aim = label;
-      el.innerHTML = `<kbd>E</kbd> ${label}`;
+    if (tool === 'recycle') {
+      if (trigger) return;
+      trigger = { m: hit.m, id, start: performance.now() };
+      $('reticle').classList.add('holding');
+    } else if (!tool && hit?.m?.kind === 'node') chooseTool('miner');
+    else if (tool || hit?.m) choose(hit);
+    else if (!locked() && hit) field.walkTo(hit.exact);
+  }
+  function resetStick() {
+    stick.id = null;
+    stick.x = stick.z = 0;
+    const handle = $('stick')?.firstElementChild;
+    if (handle) handle.style.transform = '';
+  }
+  function releaseLook() {
+    if (locked()) document.exitPointerLock();
+    cancelHold();
+    resetStick();
+    held.clear();
+    pointers.clear();
+    lastAim = null;
+  }
+  function lockFailed() {
+    if (onFoot()) toast('Mouse look unavailable · Drag the view to aim');
+  }
+  function mouseLook() {
+    if (!onFoot()) return;
+    if (locked()) return releaseLook();
+    if (!canvas.requestPointerLock) return lockFailed();
+    field.walkTo(null);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    try {
+      canvas.requestPointerLock()?.catch(lockFailed);
+    } catch {
+      lockFailed();
     }
+  }
+  function setCamera(first) {
+    releaseLook();
+    helmet = first;
+    field.helmet(first);
+    document.body.dataset.camera = first ? 'helmet' : 'orbit';
+    canvas.setAttribute(
+      'aria-label',
+      H.worlds[s.world].name +
+        ' factory. ' +
+        (first
+          ? 'WASD to walk, drag to look, Q to build, V for overhead.'
+          : 'Drag to orbit. Use WASD to move. V for first person.')
+    );
+    const centerButton = $('camera-tools').querySelector('[data-action=center]');
+    centerButton.title = first ? 'Face the launchpad' : 'Center view (C)';
+    centerButton.setAttribute('aria-label', centerButton.title);
+    canvas.style.cursor = tool && !first ? 'crosshair' : 'grab';
+    field.showHover(null);
   }
   function toggleCamera() {
     if (panel) return;
-    helmet = !helmet;
-    field.helmet(helmet);
-    document.body.dataset.camera = helmet ? 'helmet' : 'orbit';
-    field.showHover(null);
+    if (tool === 'recycle') place('');
+    prefs.firstPerson = !helmet;
+    preferences();
+    setCamera(prefs.firstPerson);
     refreshUI(true);
-    toast(helmet ? 'Helmet view · Drag to look · Tap ground or use WASD' : 'Overhead view · Drag to orbit');
+    toast(helmet ? 'First person · Drag to look · Q to build' : 'Overhead view · Drag to orbit');
+  }
+  let resumeLook = false;
+  function buildMenu() {
+    if (!onFoot()) return;
+    resumeLook = locked();
+    modalWindow('catalog', UI.catalog(s), 'catalog');
+  }
+  function equip(kind) {
+    const resume = modal === 'catalog' && resumeLook;
+    if (modal === 'catalog') hideDialog();
+    if (!onFoot()) return;
+    if (H.machines[kind] && s.stock.alloy < H.machines[kind].cost) return chooseTool(kind);
+    place(kind);
+    if (resume && !locked()) mouseLook();
   }
   // One blueprint stays active until its input is picked. Free squares become bends.
   function plot() {
@@ -274,7 +391,7 @@
       target = route.target;
     const { source, via, raised } = route;
     route.pinned = null;
-    if (source && target) route.pinned = H.plan(b, source, target, via, raised).path;
+    if (!helmet && source && target) route.pinned = H.plan(b, source, target, via, raised).path;
     if (!route.pinned && source && via.length)
       route.pinned = H.trace(b, source, via.at(-1), via.slice(0, -1), raised);
     field.placement('belt', route);
@@ -282,13 +399,18 @@
     refreshUI(true);
   }
   function place(type = '', from = null) {
+    cancelHold();
     clearPanel();
     logistics(false);
+    if (helmet && type) {
+      field.walkTo(null);
+      if (!tool) projector.equip();
+    }
     tool = type;
     turn = 0;
     const task = H.objective(s);
     route = { source: from, via: [], target: null, site: null, raised: false };
-    canvas.style.cursor = type ? 'crosshair' : 'grab';
+    canvas.style.cursor = type && !helmet ? 'crosshair' : 'grab';
     if (type === 'belt') {
       if (task[2] === 'belt' && task[4] === from) {
         route.target = task[5];
@@ -307,9 +429,9 @@
     route.via.pop();
     plot();
   }
-  function rotateMachine() {
+  function rotateMachine(dir = 1) {
     if (!H.machines[tool]) return;
-    turn = (turn + 1) % 4;
+    turn = (turn + dir + 4) % 4;
     field.orient(turn);
     UI.placement(s, tool, route, turn);
   }
@@ -340,12 +462,14 @@
     const error = H.connect(s, source, m, via, raised);
     if (error) return toast(error, true);
     Sfx.cue('build');
-    place('');
+    if (helmet) projector.pulse();
+    place(helmet ? 'belt' : '');
     rebuild();
     toast(H.title(source) + ' → ' + H.title(m) + ' · Belt connected');
   }
   function showPanel(next, m = null, keepScroll = false) {
     if (mode !== 'surface') return;
+    releaseLook();
     const old = panel;
     const top = keepScroll ? $('panel').scrollTop : 0;
     if (old === 'rocket' && next !== 'rocket') field.updateShip(false);
@@ -405,7 +529,11 @@
       b.pilot.z = z;
     }
     field.walkTo(null);
-    place('');
+    if (helmet && tool === type) {
+      route.site = null;
+      route.placed = { hit: { x, z, m }, pose: field.camera.matrixWorld.clone() };
+      projector.pulse();
+    } else place('');
     rebuild(m);
     const extra = material ? ' · ' + H.items[material].name : '';
     toast(H.machines[type].name + ' built' + extra);
@@ -422,6 +550,7 @@
     else field.walkTo(hit.exact);
   }
   function modalWindow(type, html, cls = '') {
+    releaseLook();
     if (!modal) returnFocus = document.activeElement;
     held.clear();
     pointers.clear();
@@ -487,6 +616,7 @@
     TechTree.focusNode(id);
   }
   function escape() {
+    if (locked()) return releaseLook();
     if (modal) back();
     else if (mode === 'surface' && $('tools').classList.contains('expanded')) logistics(false);
     else if (mode === 'surface' && (panel || tool)) place('');
@@ -683,6 +813,9 @@
       key = el.dataset.name;
     if (action !== 'boost') Sfx.cue('tap');
     switch (action) {
+      case 'equip':
+        if (modal === 'catalog') equip(el.dataset.kind);
+        return;
       case 'sound':
         prefs.sound = !prefs.sound;
         preferences();
@@ -763,6 +896,18 @@
     const b = H.current(s),
       bp = s.blueprint;
     switch (action) {
+      case 'catalog':
+        buildMenu();
+        break;
+      case 'dismantle':
+        if (onFoot()) place(tool === 'recycle' ? '' : 'recycle');
+        break;
+      case 'look':
+        mouseLook();
+        break;
+      case 'jump':
+        if (onFoot()) field.jump();
+        break;
       case 'speed':
         speed = speed === 1 ? 3 : speed === 3 ? 6 : 1;
         $('time-rate').textContent = speed + '×';
@@ -790,7 +935,7 @@
         break;
       }
       case 'aim':
-        if (helmet && !panel && !tool) choose(sight());
+        if (tool !== 'recycle') useTool();
         break;
       case 'camera':
         toggleCamera();
@@ -834,6 +979,7 @@
       case 'target':
         if (route.target) routeBelt({ ...route.target, m: route.target });
         break;
+      case 'assist':
       case 'guide': {
         const goal = H.objective(s);
         if (goal[2] === 'rocket') lab();
@@ -842,6 +988,7 @@
         else {
           if (!helmet) field.center();
           place(goal[2], goal[2] === 'belt' ? goal[4] : null);
+          if (helmet) field.face(route.site || route.target);
         }
         break;
       }
@@ -867,17 +1014,9 @@
         rebuild();
         showPanel('entity', selected, true);
         break;
-      case 'recycle': {
-        const before = s.stock.alloy,
-          title = H.title(selected);
-        if (H.recycle(s, selected)) {
-          place('');
-          rebuild();
-          const gain = s.stock.alloy - before;
-          toast(title + ' dismantled' + (gain ? ' · +' + gain + ' alloy' : ''));
-        }
+      case 'recycle':
+        dismantle(selected);
         break;
-      }
       case 'inventory':
         showPanel('inventory');
         break;
@@ -976,6 +1115,9 @@
     }
     const el = e.target.closest('[data-action]');
     if (!el || el.disabled) return;
+    // A mouse or touch activation must leave Tab available for mouse look.
+    // Keep keyboard focus when navigating UI controls with the keyboard.
+    if (e.detail && mode === 'surface' && !modal && el instanceof HTMLElement) el.blur();
     runAction(el.dataset.action, el);
   });
   document.addEventListener('input', (e) => {
@@ -1001,14 +1143,84 @@
     },
     true
   );
-  function endPress() {
+  function endPress(e) {
+    if (trigger?.id === e.pointerId) cancelHold();
     boost = false;
   }
   window.addEventListener('pointerup', endPress);
   window.addEventListener('pointercancel', endPress);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('pointerlockchange', () => {
+    if (locked() && !onFoot()) return releaseLook();
+    document.body.classList.toggle('mouse-look', locked());
+    cancelHold();
+    pointers.clear();
+    if (!locked()) held.clear();
+    if ($('look')) $('look').innerHTML = `<kbd>Tab</kbd> ${locked() ? 'Free cursor' : 'Mouse look'}`;
+  });
+  document.addEventListener('pointerlockerror', lockFailed);
+  document.addEventListener('mousemove', (e) => {
+    if (locked() && onFoot()) field.rotate(e.movementX, e.movementY, true);
+  });
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.pointerType === 'touch') document.body.classList.add('touching');
+      else if (e.pointerType === 'mouse') document.body.classList.remove('touching');
+    },
+    true
+  );
+  function setUpStick() {
+    const el = $('stick'),
+      handle = el.firstElementChild;
+    function steer(e) {
+      if (e.pointerId !== stick.id) return;
+      const box = el.getBoundingClientRect(),
+        r = box.width * 0.33;
+      const dx = e.clientX - box.left - box.width / 2,
+        dz = e.clientY - box.top - box.height / 2;
+      const scale = Math.max(Math.hypot(dx, dz), r);
+      stick.x = dx / scale;
+      stick.z = dz / scale;
+      handle.style.transform = `translate(${stick.x * r}px,${stick.z * r}px)`;
+    }
+    el.addEventListener('pointerdown', (e) => {
+      if (!onFoot() || stick.id !== null) return;
+      stick.id = e.pointerId;
+      el.setPointerCapture(e.pointerId);
+      steer(e);
+    });
+    el.addEventListener('pointermove', steer);
+    el.addEventListener('lostpointercapture', (e) => {
+      if (stick.id === e.pointerId) resetStick();
+    });
+  }
+  $('aim').addEventListener('pointerdown', (e) => {
+    if (!onFoot() || tool !== 'recycle' || e.button !== 0) return;
+    $('aim').setPointerCapture(e.pointerId);
+    useTool(e.pointerId);
+  });
+  function putAway() {
+    if (tool === 'belt' && route.via.length) undoBend();
+    else if (tool === 'belt' && route.source && helmet) place('belt');
+    else place('');
+  }
+  function duplicate() {
+    const m = sight()?.m;
+    if (!m) return;
+    if (m.kind === 'belt') place('belt');
+    else if (m.kind === 'node') equip('miner');
+    else if (H.machines[m.kind]) {
+      equip(m.kind);
+      if (tool === m.kind) {
+        turn = m.turn || 0;
+        field.orient(turn);
+        UI.placement(s, tool, route, turn);
+      }
+    }
+  }
   function hover(e) {
-    if (mode !== 'surface' || modal || panel || e.pointerType === 'touch') return;
+    if (mode !== 'surface' || helmet || modal || panel || e.pointerType === 'touch') return;
     const hit = field.point(e.clientX, e.clientY, !tool || tool === 'miner' || tool === 'belt');
     field.showHover(hit);
     canvas.style.cursor = tool ? 'crosshair' : hit?.m ? 'pointer' : 'grab';
@@ -1025,11 +1237,25 @@
     field.showHover({ x, z, m: H.getAt(H.current(s), x, z) });
   });
   $('labels').addEventListener('pointerout', () => {
-    if (field) field.showHover(null);
+    if (field && !helmet) field.showHover(null);
   });
   canvas.addEventListener('pointerdown', (e) => {
     if (mode !== 'surface' || modal) return;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (onFoot()) {
+      if (e.button === 1) {
+        e.preventDefault();
+        duplicate();
+        return;
+      }
+      if (locked()) {
+        if (e.button === 0) useTool(e.pointerId);
+        if (e.button === 2) putAway();
+        return;
+      }
+      if (e.button === 0 && tool === 'recycle') useTool(e.pointerId);
+    }
+    if (locked()) return;
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, {
       x: e.clientX,
@@ -1037,6 +1263,7 @@
       ox: e.clientX,
       oy: e.clientY,
       button: e.button,
+      tool,
       drag: false,
     });
     if (pointers.size > 1) for (const p of pointers.values()) p.drag = true;
@@ -1045,6 +1272,7 @@
     pointer.x = e.clientX / innerWidth - 0.5;
     pointer.y = 0.5 - e.clientY / innerHeight;
     if (mode !== 'surface' || modal) return;
+    if (locked()) return;
     const p = pointers.get(e.pointerId);
     if (!p) {
       hover(e);
@@ -1052,16 +1280,20 @@
     }
     const multi = pointers.size >= 2;
     const before = multi ? pinch() : null;
-    const dx = e.clientX - p.x,
-      dy = e.clientY - p.y;
+    const dx = e.clientX - (p.drag ? p.x : p.ox),
+      dy = e.clientY - (p.drag ? p.y : p.oy);
     p.x = e.clientX;
     p.y = e.clientY;
     if (!p.drag && Math.hypot(p.ox - p.x, p.oy - p.y) < 5) return;
     p.drag = true;
-    field.showHover(null);
+    if (!helmet) field.showHover(null);
     canvas.style.cursor = 'grabbing';
     if (panel === 'rocket') {
       spin += dx * 0.011;
+      return;
+    }
+    if (helmet && !panel) {
+      if (!multi) field.rotate(dx, dy);
       return;
     }
     if (multi) {
@@ -1079,14 +1311,19 @@
       return;
     }
     if (!p || mode !== 'surface' || modal) return;
-    canvas.style.cursor = panel === 'rocket' ? 'ew-resize' : tool ? 'crosshair' : 'grab';
-    if (p.drag || e.type === 'pointercancel') return;
+    canvas.style.cursor = panel === 'rocket' ? 'ew-resize' : tool && !helmet ? 'crosshair' : 'grab';
+    if (p.drag || e.type === 'pointercancel' || p.tool !== tool) return;
     if (p.button === 2) {
-      if (tool === 'belt' && route.via.length) undoBend();
-      else place('');
+      putAway();
       return;
     }
-    if (panel === 'rocket') {
+    if (onFoot()) {
+      if (p.button !== 0 || tool === 'recycle') return;
+      if (!tool && e.pointerType === 'mouse' && !sight()?.m) mouseLook();
+      else useTool(e.pointerId);
+      return;
+    }
+    if (panel === 'rocket' || (helmet && panel)) {
       place('');
       return;
     }
@@ -1100,13 +1337,17 @@
   canvas.addEventListener('pointerup', pointerUp);
   canvas.addEventListener('pointercancel', pointerUp);
   canvas.addEventListener('pointerleave', () => {
-    if (field) field.showHover(null);
+    if (field && !helmet) field.showHover(null);
   });
   canvas.addEventListener(
     'wheel',
     (e) => {
       if (mode !== 'surface' || modal || panel === 'rocket') return;
       e.preventDefault();
+      if (onFoot() && H.machines[tool]) {
+        if (e.deltaY) rotateMachine(Math.sign(e.deltaY));
+        return;
+      }
       field.zoom(Math.exp(-H.clamp(e.deltaY, -200, 200) * 0.00136));
     },
     { passive: false }
@@ -1117,6 +1358,14 @@
     if (key === 'escape') {
       if (!e.repeat) escape();
       e.preventDefault();
+      return;
+    }
+    if (modal === 'catalog') {
+      if (!e.repeat) {
+        if (key === 'q') back();
+        else if (/^[1-9]$/.test(key)) equip(Object.keys(H.machines)[Number(key) - 1]);
+        else if (key === 'b' || key === 'f') equip(key === 'b' ? 'belt' : 'recycle');
+      }
       return;
     }
     if (modal === 'tree') {
@@ -1141,7 +1390,13 @@
       return;
     }
     if (e.target.matches('button') && [' ', 'enter'].includes(key)) return;
-    if (key === 'tab') return;
+    if (key === 'tab') {
+      if (onFoot() && !e.shiftKey && (locked() || !e.target.matches('button:focus-visible'))) {
+        e.preventDefault();
+        if (!e.repeat) mouseLook();
+      }
+      return;
+    }
     if (e.repeat) return;
     Sfx.open();
     held.add(key);
@@ -1158,8 +1413,10 @@
     else if (mode === 'surface') {
       if (/^[1-9]$/.test(key)) chooseTool(Object.keys(H.machines)[Number(key) - 1]);
       if (key === 'b') place(tool === 'belt' ? '' : 'belt');
+      if (key === 'f' && onFoot()) place(tool === 'recycle' ? '' : 'recycle');
       if (key === 'q') {
-        if (tool === 'belt') runAction('raise', $('placement'));
+        if (tool === 'belt' && route.source) runAction('raise', $('placement'));
+        else if (helmet && !H.machines[tool]) buildMenu();
         else rotateMachine();
       }
       if (key === 'backspace' && tool === 'belt') {
@@ -1167,7 +1424,10 @@
         undoBend();
       }
       if (key === 'v') toggleCamera();
-      if (key === 'e' && !panel) choose(sight());
+      if (key === 'e' && !panel) {
+        if (helmet) useTool('e');
+        else choose(sight());
+      }
       if (key === 'r') {
         if (panel === 'rocket') place('');
         else lab();
@@ -1180,7 +1440,10 @@
         if (panel === 'inventory') place('');
         else showPanel('inventory');
       }
-      if (key === 'c') field.center();
+      if (key === 'c') {
+        if (onFoot()) runAction('guide', $('objective'));
+        else field.center();
+      }
       if (key === 'h') manual();
       if (key === 'k') openTree();
       if (key === 't') runAction('speed', $('time-rate'));
@@ -1189,9 +1452,13 @@
     }
   }
   window.addEventListener('keydown', keyboard);
-  window.addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
+  window.addEventListener('keyup', (e) => {
+    const key = e.key.toLowerCase();
+    held.delete(key);
+    if (trigger?.id === key) cancelHold();
+  });
   window.addEventListener('blur', () => {
-    held.clear();
+    releaseLook();
     boost = false;
     pointers.clear();
   });
@@ -1199,6 +1466,7 @@
   window.addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      releaseLook();
       save();
       Sfx.engine(0);
       held.clear();
@@ -1279,9 +1547,12 @@
         modal || panel
           ? [0, 0]
           : [
-              Number(held.has('d') || held.has('arrowright')) -
+              stick.x +
+                Number(held.has('d') || held.has('arrowright')) -
                 Number(held.has('a') || held.has('arrowleft')),
-              Number(held.has('s') || held.has('arrowdown')) - Number(held.has('w') || held.has('arrowup')),
+              stick.z +
+                Number(held.has('s') || held.has('arrowdown')) -
+                Number(held.has('w') || held.has('arrowup')),
               held.has('shift'),
             ];
       const preview = panel === 'rocket';
@@ -1298,11 +1569,19 @@
       });
       if (mode === 'surface') {
         updateLabels(field, !panel);
-        if (helmet && !modal && !panel && tool && !pointers.size && held.size) field.showHover(sight());
+        if (helmet) progressHold(updateAim(), now);
       }
       shot = field;
     }
     renderer.render(shot.scene, shot.camera);
+    if (onFoot() && tool) {
+      const moving = !!(
+        stick.x ||
+        stick.z ||
+        ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].some((k) => held.has(k))
+      );
+      projector.render(renderer, dt, t, aspect, screenTint, moving, prefs.still);
+    }
     requestAnimationFrame(frame);
   }
   resize();

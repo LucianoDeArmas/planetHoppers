@@ -108,15 +108,19 @@
       topology.delete(b);
       return m;
     }
-    function build(s, kind, x, z, turn = 0) {
+    function buildError(s, kind, x, z) {
       const b = current(s);
       if (!b || !Object.hasOwn(machines, kind)) return 'Select a machine.';
       const reason = checkSite(b, kind, x, z);
       if (reason) return reason;
-      const cost = machines[kind].cost;
-      if (s.stock.alloy < cost)
-        return 'Need ' + (cost - s.stock.alloy) + ' more alloy. Dismantle equipment for a refund.';
-      s.stock.alloy -= cost;
+      const short = machines[kind].cost - s.stock.alloy;
+      return short > 0 ? 'Need ' + short + ' more alloy. Dismantle equipment for a refund.' : '';
+    }
+    function build(s, kind, x, z, turn = 0) {
+      const reason = buildError(s, kind, x, z);
+      if (reason) return reason;
+      const b = current(s);
+      s.stock.alloy -= machines[kind].cost;
       const segment = beltAt(b, x, z, false);
       machine(b, kind, x, z, turn);
       if (segment) {
@@ -296,6 +300,55 @@
       return path
         ? { path, error: '' }
         : { error: 'No clear route. Raise the belt or choose a different path.' };
+    }
+    // The reticle, hologram and confirm action all resolve the same target.
+    // This is a read-only query. Costs and connections are committed by build / connect.
+    function buildPreview(s, kind, hit, route = {}) {
+      const b = current(s);
+      if (!hit)
+        return {
+          error:
+            kind === 'recycle'
+              ? 'Aim at a machine or belt.'
+              : kind === 'belt'
+                ? 'Aim at equipment or open ground.'
+                : 'Aim at ground inside the factory grid.',
+        };
+      const { x, z, m } = hit;
+      if (kind === 'recycle') {
+        if (!b.buildings.includes(m) && !b.belts.includes(m)) return { error: 'Aim at a machine or belt.' };
+        const attached = m.kind === 'belt' ? [] : [...incoming(b, m), ...outgoing(b, m)];
+        const alloy = attached.reduce((sum, l) => sum + refund(l), refund(m));
+        return { action: 'recycle', error: '', alloy, attached: attached.length };
+      }
+      if (kind === 'belt') {
+        const { source, via = [], raised = false } = route;
+        if (!source) {
+          const error = sourceError(b, m);
+          return error ? { error } : { action: 'output', error: '' };
+        }
+        if (m && m.kind !== 'belt') {
+          const result = plan(b, source, m, via, raised);
+          return result.error ? result : { ...result, action: 'connect' };
+        }
+        if (beltAt(b, x, z, raised) || getAt(b, x, z))
+          return { error: 'Switch belt height or choose a free square.' };
+        const path = trace(b, source, { x, z }, via, raised);
+        return path
+          ? { action: 'bend', path, error: '' }
+          : { error: 'Choose a free square with a clear route.' };
+      }
+      const error = buildError(s, kind, x, z);
+      if (error) return { error };
+      if (Math.abs(x - b.pilot.x) < 0.5 && Math.abs(z - b.pilot.z) < 0.5)
+        return { error: 'Step back to build here.' };
+      const grid = power(s, b);
+      const need = machinePower(s, { kind, level: 1 });
+      let warning = '';
+      if ((need > 0 || kind === 'relay') && !grid.taps.some((t) => separation(t, hit) <= reach))
+        warning = 'No power here · Extend the grid';
+      else if (need > 0 && grid.demand + need > grid.supply) warning = 'Low power · Add a solar array';
+      return { action: 'build', error: '', warning };
     }
     function connect(s, from, to, via = [], raised = false) {
       const b = current(s);
@@ -797,6 +850,7 @@
       endOf,
       beltAt,
       checkSite,
+      buildPreview,
       build,
       recipeOptions,
       setRecipe,
